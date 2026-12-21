@@ -19,3 +19,8 @@ Thumbs.db
 extensions/vscode/node_modules/
 extensions/vscode/out/
 extensions/vscode/*.vsix
+
+# .NET build outputs
+backend/**/bin/
+backend/**/obj/
+backend/**/TestResults/
