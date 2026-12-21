@@ -27,6 +27,8 @@ REST ve JSON sözleşmesi /api/v1 altında sürümlenir. API hataları Problem D
 
 Kaynak: kurulum görüşmesi ve v1.4. Para ve tarih dönüşümünde yukarıdaki kuralları sınır değerlerle test et. Tekrarlanan isteği taslak kimliği ve tekil kısıtla, eşzamanlı yazmayı sürüm denetimiyle koru. OCR ve ses taslağı otomatik kaydetmez. Geçici dosyaları hata dahil her çıkışta temizle. Dar telefon ve geniş tablet düzenlerinde taşma testi çalıştır.
 
+Dart jsonDecode aynı anahtarı tekrar gördüğünde önceki değeri ezer. Tek alanlı yanıtı doğrularken ayrıştırma sırasında alan sayısını denetle. Kaynak: 0001, M-1.
+
 ## Enforced by tooling
 
-İlk iskelette C# nullable ve uyarıları hata sayma, Dart biçim kontrolü ve statik analiz etkinleştirilecek. Yasak bağımlılıklar mimari testlerle korunacak. Henüz etkin doğrulama adımı yok.
+C# nullable ve uyarıların hata sayılması, Dart biçim kontrolü ve statik analiz scripts/check içinde zorunludur. İş modülleri eklendiğinde yasak bağımlılıklar mimari testlerle korunacak.

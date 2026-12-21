@@ -6,7 +6,7 @@ Her kabul kriteri planda en az bir testle eşleşir. Testler yalnız durum kodun
 
 ## Frameworks & layout
 
-İlk iskelet için önerilen yerleşim backend/ altında .NET çözümü ve tests/, mobile/ altında Flutter test/ ve integration_test/ dizinleridir. xUnit birim testleri, ArchUnitNET mimari testleri, Testcontainers ile gerçek PostgreSQL 18 üzerinde API testleri, Flutter Test ile birim ve widget testleri kullanılır. Test adı davranışı açıklar.
+backend/tests altında xUnit, mobile/test altında Flutter birim ve widget testleri yer alır. Category=Integration tam profilde Testcontainers ile PostgreSQL 18 ve geçici HTTPS sunucusunu başlatır. mobile/live_test içindeki gerçek ağ testi Flutter ekranını bağlı ve kesik durumda sınar. Fiziksel cihaz gerektirmez. İş modülleri eklendikçe ArchUnitNET, ürün yolculukları eklendikçe integration_test kullanılacak. Test adı davranışı açıklar. Yerel adımlar [geliştirme rehberinde](development.md).
 
 Flutter Integration Test için tek bir koşucu geçici veritabanını, API'yi, uygulamayı ve gerekli başsız emülatörleri başlatır. Tek çalışan kullanır. Başarı, hata ve zaman aşımında kendi kaynaklarını temizler ve asıl çıkış kodunu korur. Test derlemesinde ve test aracında animasyonlar kapatılır. Sabit saat, saat dilimi, tr-TR, sabit tohum ve sahte OCR, ses ve bildirim hizmetleri kullanılır.
 
