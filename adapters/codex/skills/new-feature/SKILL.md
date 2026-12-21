@@ -13,7 +13,7 @@ Rule: Segments always stop; $new-feature flows only as far as the mode allows.
   the skill name, entry checks included. Stop at the human gates (spec approval, ship; plan approval and triage only where the
   Approvals rule in AGENTS.md leaves them to the human — under auto, record them with
   ./scripts/gate … --auto and go on), one decision per gate message (workflows/segments.md, Contract, Gate). If a matching spec exists in specs/active/, resume from its next gate — never a
-  twin spec. REVIEW cannot be independent inside this session: at that gate, tell the human to open
-  a fresh Codex session and run $review there, then paste the findings back here for triage. When
-  the one-pass review conditions hold (workflows/segments.md, "The chainer"), say so: that
-  session may run $verify too on a clean verdict.
+  twin spec.
+  For every required REVIEW, re-review and VERIFY, automatically delegate to independent
+  read-only subagents. Read and follow [Independent review](references/independent-review.md)
+  before dispatch, including on resume. Keep all human gates.

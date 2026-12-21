@@ -10,7 +10,9 @@ confirmation. BUG → point to workflows/bug-fix.md and stop. TRIVIAL → follow
 docs/git.md ("Trivial changes"): one narrow commit, check green. CHANGE → check for an open spec
 with the same "Source:" key (never a twin), then by Mode: strict → ANALYZE segment only with
 specs/TEMPLATE-mini.md, spec approval, handoff, STOP; lite → chain $analyze (mini) → $plan →
-$build → $review (fresh Codex session) → $verify (before/after screenshots for UI) → ship, asking at every
-gate. One decision per gate message
-(workflows/segments.md, Contract, Gate). Entry checks stay: the plan gate is never skipped. One-pass review
-(workflows/segments.md, "The chainer") may join $review and $verify when its conditions hold.
+$build → $review → triage → $verify → ship. Apply the entry checks and the Approvals rule
+in workflows/segments.md at each gate, one decision per human gate. Never skip plan approval.
+For every required REVIEW, re-review and VERIFY in this Lite chain, automatically delegate
+to independent read-only subagents. Read and follow [Independent review](../new-feature/references/independent-review.md)
+before dispatch, including on resume. Preserve UI before/after screenshots for changed and
+preserved behavior.
