@@ -1,25 +1,41 @@
-# Domain
+# Araç Karnesi
 
-> **Template — filled during bootstrap.** The shared language between business, humans, and agents.
-> If a term isn't here, expect the AI to invent its own meaning for it.
+Kaynak: Araç Karnesi Alan Tanım Dokümanı v1.4 ve kurulum görüşmesi. Araç sahibi, kullanım giderlerini ve alış dahil toplam ödemeyi ayrı görür.
 
 ## Ubiquitous language
-<!-- One row per term. Same word = same meaning, everywhere: code, specs, conversation. -->
 
-| Term | Meaning | Notes / not to be confused with |
+| Terim | Kod karşılığı | Anlamı |
 |---|---|---|
-| | | |
+| Hesap / garaj | Account / Garage | Tek sahibin araçları ve cihaz tercihleri |
+| Araç kartı | VehicleProfile | Marka, model, yıl, motor, yakıt, vites ve isteğe bağlı plaka |
+| Alış kaydı | PurchaseRecord | Alış tarihi, bedeli (PurchasePrice), ilk kilometre (OdometerAtPurchase), donanım, renk, durum, ekspertiz ve fotoğraflar |
+| İşlem taslağı | TransactionDraft | Alan değerleri, kaynakları, belirsizlikler, durum ve varsa sonuç işlem kimliği |
+| Dolum | Refueling | Yakıt türü, litre, tutar, varsa birim fiyat (UnitPrice), istasyon, kilometre ve depo durumu |
+| Tam / kısmi dolum | FullTank / PartialFill | Depo doldu / dolmadı. Bilinmiyor ayrı bir durumdur. |
+| Diğer gider | Expense | Bakım, onarım, lastik, sigorta, vergi, muayene, otopark veya geçiş ödemesi |
+| Fiş tarama | ReceiptScanning | Yakıt fişinden (FuelReceipt) taslağa aktarım |
+| İşlem geçmişi | TransactionHistory | Kaydedilen ödemeler, en yeni önce |
+| Araç karnesi | VehicleReport | Kullanım giderleri (RunningCosts), litre ve hesaplanabilen yakıt tüketimi (FuelConsumption) |
+| Aylık tahmin | MonthlyForecast | Araç ve hedef ay için kategori dağılımı, planlı ödemeler ve bildirim anındaki değer |
 
 ## Business rules
-<!-- Numbered, testable statements. e.g. "BR-3: An order in status Delivered is immutable." -->
+
+- BR-1. E-posta ve parolayla aynı hesaba telefon ve tabletten eşzamanlı girilebilir. Araç yoksa ilk kart, varsa garaj açılır. Seçim cihaza özeldir. Açık taslak başka cihazın seçimiyle araç değiştirmez.
+- BR-2. Araç eklerken marka, model, model yılı, yakıt türü, alış tarihi, bedeli ve kilometresi gerekir. Araç başına tek alış kaydı vardır. Güncel kilometre en son tarihli geçerli sayaçtır. Tarih sırasındaki komşularla tutarsız değer düzeltilmelidir.
+- BR-3. Elle, fotoğrafla ve sesle giriş aynı taslağı besler. İzin veya tanıma yoksa elle giriş sürer. Çelişen değerleri yan yana göster. Zorunlu eksikleri ve belirsizlikleri çözmeden kaydetme. Tutar görüldükten sonra tek kullanıcı onayı gerekir.
+- BR-4. Dolumda tarih, pozitif litre ve tutar, yakıt türü gerekir. Diğer giderde kategori, ödeme tarihi ve pozitif tutar gerekir. Yakıt seçimi dolum açar. Kilometre isteğe bağlıdır. Belge eklemek ödeme oluşturmaz.
+- BR-5. Karışık fişte sadece yakıt satırını al. Farkı ve nedenini göster, ayrışmıyorsa tutarı sor. Aynı araç, tarih, istasyon, litre ve tutarda önceki kaydı göster. Uyarıyı kapatmak toplamı değiştirmez. Ayrı alım açıkça doğrulanmalıdır.
+- BR-6. Ay, tarih aralığı veya alıştan bugüne filtrele. Kullanım gideri dolum ve diğer ödemelerin toplamıdır. Alış bedelini yalnızca alıştan bugüne ayrı göster ve bir kez ekle. Kategoriden işlemlere geçilir. Düzeltme aynı kaydı değiştirir, onaylı silme toplamdan çıkarır. Garaj aynı dönemin kullanım giderlerini toplar.
+- BR-7. Araç başına iki geçerli tam depo kilometresi ve pozitif mesafe gerekir. İlk dolum hariç, ara kısmi dolumlar ve son dolum dahil litre toplamını 100 ile çarpıp km farkına böl. Eksik dolum bildirilmişse sonuç verme. Yetersiz veride “Sonraki tam depoda hesaplanacak” göster.
+- BR-8. Çevrimiçi değişiklikler yenilemede diğer cihazlarda görünür. Sürüm çakışmasında iki sürümü göster ve seçimi kullanıcıya bırak. Çıkışta o cihazda hesap verileri görünmez.
+- BR-9. Gelecek ay için yakıt ve düzenli giderlerin son üç tam aylık ortalamasına sadece vadesi gelen bilinen ödemeleri bir kez ekle. Alış ve tek seferlik giderleri ortalamadan çıkar. Bir veya iki tam ay varsa sayıyı belirt. Yoksa yalnız bilinenleri göster. Tutarı bilinmeyen bakımı uyarıyla dışla.
+- BR-10. Ayın son akşamı, ayarlanabilir saatte, seçili her cihaza araç başına bir bildirim gönder. Kapatılabilir. Bildirimden kullanılan aylara, kategorilere ve planlı ödemelere ulaşılır. Bildirim anındaki tahmini sakla ve ay sonunda gerçekleşen farkı kalemleriyle göster.
+- BR-11. Fişi önce cihazda oku. Yetersizse izinle buluta gönder. Görsel ve sesin yaşam döngüsü için docs/security.md geçerlidir.
 
 ## Key domain invariants
-<!-- Things that must NEVER be violated, regardless of feature pressure. -->
+
+Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve dolum ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Dolum ayrıntısı ikinci ödeme değildir.
 
 ## Sensitive areas
-<!-- Where a mistake costs money, access or legal standing (e.g. payments, identity, personal
-     data). A spec that touches one says so in Constraints (`Sensitive area: <name>`; a mini-spec in
-     its `- Sensitive area:` header line); there the
-     clarify gate is asked in lite too, every gate stays the human's (no Approvals: auto),
-     every fix round but a documents-only one is re-reviewed, and every criterion is proven red by one deliberate break
-     (workflows/README.md, Modes). "None" is a valid answer. -->
+
+Kimlik doğrulama ve yetkilendirme, kişisel veriler ve belgeler, finansal hesaplamalar, cihazlar arası eşitleme. İlgili spec içinde Sensitive area: alanını doldur. Lite dahil netleştirme ve tüm kapılarda insan karar verir. Yalnız belge düzeltmeleri dışında her tur yeniden incelenir. QA her kriter için kasıtlı bir bozulmanın testi kırdığını gösterir.
