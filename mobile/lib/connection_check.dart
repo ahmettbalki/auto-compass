@@ -4,8 +4,19 @@ import 'dart:io';
 bool acceptsResponse(int status, String body) {
   if (status != 200) return false;
   try {
-    final value = jsonDecode(body);
-    return value is Map && value.length == 1 && value['ready'] == true;
+    // Duplicate keys are already collapsed in the decoded map.
+    var readyFields = 0;
+    final value = jsonDecode(
+      body,
+      reviver: (key, value) {
+        if (key == 'ready') readyFields++;
+        return value;
+      },
+    );
+    return readyFields == 1 &&
+        value is Map &&
+        value.length == 1 &&
+        value['ready'] == true;
   } on FormatException {
     return false;
   }
