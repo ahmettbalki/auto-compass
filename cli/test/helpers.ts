@@ -1,5 +1,5 @@
 // Test helpers: a temp folder the test owns, a child run of the CLI from source (Node strips types).
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -35,7 +35,10 @@ export function git(cwd: string, ...args: string[]): string {
 import { appendFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 export function makeSource(dir: string): string {
   const src = path.join(dir, 'source');
-  spawnSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', REPO, src], { windowsHide: true });
+  git(dir, 'clone', '--quiet', '-c', 'core.autocrlf=false', REPO, src);
+  // A template release has no project-specific bootstrap settings.
+  copyFileSync(path.join(REPO, '.anew-dev', 'fixtures', 'unconfigured-agents.md'), path.join(src, 'AGENTS.md'));
+  rmSync(path.join(src, 'scripts', 'check.conf'), { force: true });
   const tags = git(src, 'tag', '-l').split('\n').filter(Boolean);
   for (let i = 0; i < tags.length; i += 200) git(src, 'tag', '-d', ...tags.slice(i, i + 200));
   writeFileSync(path.join(src, '.anew-version'), 'v9.9.0\n');

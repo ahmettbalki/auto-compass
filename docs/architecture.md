@@ -1,25 +1,32 @@
-# Architecture
-
-> **Template — filled during bootstrap.** Describe the architecture you *decided on*, not an
-> aspiration. Agents read this file before planning; vague answers here become vague code.
+# Araç Karnesi mimarisi
 
 ## System overview
-<!-- 3–6 sentences: what the system is, its architectural style (monolith / modular monolith /
-services / etc.), and the one-line reason for that choice (link the ADR). -->
+
+Flutter telefon ve tablet istemcisi özellik bazlı katmanlara ayrılır. ASP.NET Core tek dağıtılan modüler monolittir. Bu seçim ilk sürümün işletimini basit tutarken iş kurallarını sunucuda toplar. Yalnızca sunucu PostgreSQL bağlantısı açar.
 
 ## Modules / components and ownership
-<!-- One row per module: single responsibility + the data it owns (conceptual, not table-level). -->
 
-| Module | Single responsibility | Owns |
-|---|---|---|
-| | | |
+| Modül | Sorumluluk ve sahip olduğu veri |
+|---|---|
+| Identity | Hesap, kimlik doğrulama, oturum, cihaz bağlantısı ve erişim politikası |
+| Garage | Araç, sahiplik ve alış kaydı |
+| Transactions | Taslak, işlem, dolum, kategori ve tekrarlı istek denetimi |
+| Reports | Geçmişten türetilen özet ve tüketim, ödeme kopyası tutmaz |
+| Forecasting | Düzenli gider tahmini, planlı ödeme ve aylık tahmin kaydı |
+| Notifications | Araç ve cihaz tercihleri, teslim durumu |
+| Media | Belge, geçici içerik, OCR ve konuşma adaptörleri |
+| Sync | Eşitleme koordinasyonu ve çakışma bilgisi, asıl kayıtlar kendi modülünde kalır |
 
 ## Communication rules
-<!-- When is a direct call allowed, when an event/message, when is it forbidden? -->
 
-## Forbidden dependencies (make them testable)
-<!-- Concrete prohibitions an architecture test could assert, e.g.
-"Module A never accesses Module B's internal types or storage — only its public interface." -->
+Flutter her özellikte görünüm, uygulama mantığı ve veri erişimini ayırır. Görünüm veri adaptörünü doğrudan çağırmaz. Sunucuya yalnız HTTPS üzerinden erişilir. Cihazdaki giriş araçları taslak alanları sağlar. Yetki ve iş doğrulaması API'de yeniden yapılır.
+
+Anlık yanıt gerektiren okumalar ve komutlar modülün açık arayüzünden geçer. Örneğin Transactions, Garage üzerinden sahipliği doğrular. Reports, Transactions üzerinden veri okur. Başarılı kayıt sonrası bağımsız işler olaylarla tetiklenir. .NET zamanlanmış görevi tahmini kaydeder, Notifications kayıt sonrası bildirimi iletir. Sync, kayıt sahibinin sürüm denetimini atlayamaz. Dış sağlayıcılar adaptör arkasında kalır.
+
+## Forbidden dependencies
+
+ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sınıflarına ve sağlayıcı SDK'larına bağımlılığı yasakla. Başka modülün tablolarına doğrudan SQL veya ORM erişimini entegrasyon testleri ve incelemeyle denetle. İstemciye veritabanı sürücüsü veya bağlantı bilgisi koyma.
 
 ## Deliberately out of scope
-<!-- Conscious non-goals for the current version. -->
+
+v1 hesap, çoklu araç, eşitleme, alış, üç giriş yöntemi, karne, tüketim ve aylık tahmin bildirimini kapsar. Bakım, sigorta ve muayene hatırlatmaları ile dışa aktarım v2, aile paylaşımı v3 kapsamındadır. Banka bağlantısı, otomatik araç verisi, servis randevusu, ödeme ve ticari filo yönetimi kapsam dışıdır.

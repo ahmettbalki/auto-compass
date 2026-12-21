@@ -1,40 +1,32 @@
-# Conventions
-
-> **Template — filled during bootstrap.** Only rules that are real: every rule here should be
-> either enforced by tooling (preferred) or checked in review. Aspirations don't belong here.
+# Geliştirme kuralları
 
 ## Language
-<!-- Set at bootstrap (step 0) and mirrored in AGENTS.md. Changing it later is allowed — edit both
-     places; existing documents are not translated retroactively. -->
-- Chat language (interviews, sessions): <!-- e.g. Turkish -->
-- Document language (docs/, specs, plans, ADRs, review and verify reports): <!-- e.g. Turkish -->
-- Always English (protocol, not prose): ANEW core files, template headings and field labels,
-  `Status:` values (Draft / Approved / In progress / Shipped), `Approved by / on:`, `Source:`,
-  `Lane:` and its value `bug`.
-- Code identifiers, branch names, commit messages: <!-- default English; decide consciously -->
-- Agent messages (handoff summaries, refusals, `Next:` lines): chat language; command names, file
-  paths and protocol fields verbatim.
+
+Görüşme, devir özeti, proje belgeleri, spec, plan, ADR, inceleme ve QA raporları Türkçedir. Arayüz Türkçedir. ANEW çekirdeği, komutlar, dosya yolları, şablon başlıkları ve protokol alanları İngilizce kalır (Status, Approved by / on, Source, Lane, Next). Dil değişirse AGENTS.md ile birlikte güncelle.
 
 ## Language & framework versions
-<!-- Pin what matters. -->
+
+Flutter 3.50.3 stable ve Dart 3.14.3, .NET 10 LTS (yerel SDK 10.0.405), C# 14, ASP.NET Core Web API 10, EF Core 10 ve uyumlu Npgsql sağlayıcısı, Docker üzerinde PostgreSQL 18. Proje mevcut yerel PostgreSQL 13 servisini kullanmaz.
 
 ## Naming
-<!-- Files, types, tests, branches — whatever the team must keep consistent. -->
+
+Kod adları, dallar ve commit mesajları İngilizcedir. C# türleri ve metotları PascalCase, yerel değişkenler camelCase, Dart türleri UpperCamelCase, üyeler lowerCamelCase, dosyalar lower_snake_case. Test adı beklenen davranışı belirtir. Dal kuralları docs/git.md içindedir.
 
 ## Error handling
-<!-- The one blessed pattern. What never leaks to users. -->
+
+REST ve JSON sözleşmesi /api/v1 altında sürümlenir. API hataları Problem Details ve sabit makine koduyla döner. İstemci kodu Türkçe, düzeltilebilir bir mesaja çevirir. Teknik ayrıntı, yığın izi, SQL ve gizli bilgiler yanıta girmez.
 
 ## Data rules
-<!-- e.g. money/percentages use decimal types; timestamps are UTC; IDs are ... -->
+
+- Kimlikler UUID v7. Sistem anları UTC, alış ve işlem günleri DateOnly / date olarak tutulur. API gün biçimi YYYY-MM-DD.
+- Para TL, C# decimal ve PostgreSQL numeric(18,2). Mobilde kuruş cinsinden tamsayı veya kesin ondalık kullan. Para double üzerinden geçmez.
+- Litre numeric(12,3), birim fiyat numeric(12,4), kilometre tam sayı. Hesap ortasında yuvarlama yapma. Sonuç hassasiyeti ve eşit uzaklıktaki değerlerin yuvarlama yönü ilgili hesap spec'inde örneklerle belirlenir.
+- Türkçe gösterim ile API veri biçimini ayır. Örneğin 1.250,50 TL tam olarak 125050 kuruştur.
 
 ## Known traps
-<!-- Starts empty. One line per trap of this stack that a builder can know up front:
-     "<trap> — <what to do instead> — from <spec/finding>". A line is added when triage marks a
-     finding real and the reviewer says a build-time rule would have caught it; the human
-     approves it at triage as Amendment A-n and the Developer writes it in the fix round.
-     Builders read this section before the first plan step.
-     A trap that tooling can catch moves to "Enforced by tooling" instead. -->
+
+Kaynak: kurulum görüşmesi ve v1.4. Para ve tarih dönüşümünde yukarıdaki kuralları sınır değerlerle test et. Tekrarlanan isteği taslak kimliği ve tekil kısıtla, eşzamanlı yazmayı sürüm denetimiyle koru. OCR ve ses taslağı otomatik kaydetmez. Geçici dosyaları hata dahil her çıkışta temizle. Dar telefon ve geniş tablet düzenlerinde taşma testi çalıştır.
 
 ## Enforced by tooling
-<!-- List what the compiler/linter/analyzers already enforce, so review doesn't re-litigate it.
-Wire new rules into `scripts/check` whenever possible — prose is advice, tooling is law. -->
+
+İlk iskelette C# nullable ve uyarıları hata sayma, Dart biçim kontrolü ve statik analiz etkinleştirilecek. Yasak bağımlılıklar mimari testlerle korunacak. Henüz etkin doğrulama adımı yok.

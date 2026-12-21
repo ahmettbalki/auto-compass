@@ -1,64 +1,31 @@
 # Git
 
-> **Template — adjust at bootstrap.** Defaults below are safe; loosen consciously, not accidentally.
-
 ## Branching
-- `feature/<spec-no>-<short-name>` — **no branch without a spec.** Also for CHANGE-lane mini-specs.
-- Refactors: `refactor/<spec-no>-<short-name>` (mini-spec with Changed behavior = none).
-- Fixes: `fix/<report-id>-<short-name>` (bug fixes carry a report, not a spec number);
-  incidents: `incident/<date>-<short-name>`; trivial changes: `trivial/<short-name>` (see below).
-- Bootstrap: `chore/bootstrap` — the bootstrap output (`workflows/bootstrap.md`), merged like
-  any branch.
+
+Ana dal main. Kurulum chore/bootstrap dalında yapılır ve normal PR sürecinden geçer. Özellik ve CHANGE için feature/<spec-no>-<short-name>, davranış değiştirmeyen mini-spec için refactor/<spec-no>-<short-name> kullan. Spec olmadan bu dalları açma. Hata dalı fix/<report-id>-<short-name>, olay dalı incident/<date>-<short-name>.
 
 ## Commits
-- Conventional Commits, with a plan reference: `feat(catalog): paging endpoint [plan 0001/3]`.
-  Review fixes name their fix round instead of the step:
-  `fix(catalog): empty page size [plan 0001/fix-2]` — the reviewer counts rounds from these
-  (R-06 after round 3).
-- Agent commits follow the same standard: the agent writes the message, the human approves it
-  through the gate before the commit, not one by one — an approved plan covers its
-  `[plan NNNN/n]` and `[plan NNNN/fix-k]` commits, the ship approval the ship commit. Every
-  message stays visible in the branch and the PR. Lite and strict alike.
-- Only `./scripts/check`'s own exit code gates a commit or a push. Never pipe its output into
-  another command in the chain that decides it: in `./scripts/check | grep … && git commit` the
-  chain takes grep's exit code, so a red check commits. Keep the output aside and gate on check
-  alone: `./scripts/check > check.log 2>&1 && git commit …` (then show `check.log`).
-- Commit named paths only: `git commit -- <paths>`, never `git add -A`, `git add .` or
-  `commit -a`. Another session or tool may have written or staged files in the same tree.
+
+İngilizce Conventional Commits kullan. Örnekler: feat(garage): add vehicle profile [plan 0001/3] ve fix(garage): validate ownership [plan 0001/fix-2]. Geçerli plan onayı adım ve düzeltme commit'lerini, SHIP onayı gönderim commit'ini kapsar. Ajanlar da aynı kurala tabidir. Mesajlar PR'da görünür kalır.
+
+Commit ve push kararında doğrudan ./scripts/check çıkış kodunu kullan, boru hattındaki son komutun sonucunu kullanma. Yalnız belirtilen dosyaları ekle ve git commit -- <paths> ile kaydet. git add -A, git add . ve commit -a yasaktır.
 
 ## Spec and ADR numbers
-- A new spec or ADR number comes from `./scripts/number spec|adr`, never from "the highest + 1"
-  on your branch: two people branching from the same `main` would both take it. The script
-  reserves the number as the tag `spec/NNNN` or `adr/NNNN` on the shared remote (any git host);
-  the server refuses a tag that exists, so a number is given out once.
-- The tags are reservations: never deleted (an abandoned number stays a gap), never moved, never
-  pushed with `--tags`. CI does not run for them: `.github/workflows/check.yml` ignores `spec/**`
-  and `adr/**`; on another host, exclude those tags from the pipeline the same way (`docs/ci/`).
-- Offline, `--offline` takes a local number without reserving it. doctor's number check (CI,
-  against the pull request's target) catches a collision; it sees the target as it was when CI
-  last ran, so require branches to be up to date before merge where the host offers it. doctor
-  reads the target from GitHub, GitLab, Bitbucket and Azure DevOps, else compares with the remote's
-  default branch; elsewhere set `ANEW_TARGET_REF` or run `./scripts/ci --base <target>`.
+
+./scripts/number spec veya ./scripts/number adr ile ortak uzak depoda spec/NNNN veya adr/NNNN etiketini ayır. En büyük sayıya bir ekleme. Etiketi silme, taşıma veya --tags ile gönderme. CI bu etiketleri dışlar. Çevrimdışı --offline yerel numara verir, rezervasyon yapmaz. Güncel hedef dalına karşı doctor ile çakışmayı denetle. Gerektiğinde ANEW_TARGET_REF veya ./scripts/ci --base main kullan.
 
 ## CI
-- One line on any host: `./scripts/ci` (doctor --strict, selftest, check), with full history and
-  the target branch fetched. GitHub: `.github/workflows/check.yml`; GitLab, a pre-push hook, a
-  container, no host: `docs/ci/README.md`.
+
+GitHub Actions yapılandırması .github/workflows/check.yml içindedir. ./scripts/ci tam geçmiş ve hedef dal ile doctor --strict, selftest ve tam check çalıştırır. CI yoksa birleştirmeden önce dalda ./scripts/ci --base main başarılı olmalıdır. Doğrulama kanıtı docs/testing.md kural 6'ya uyar.
 
 ## Forbidden
-- Direct commits to the default branch.
-- Force push, history rewriting on shared branches. Undo = `git revert` (see recovery R-11).
+
+main üzerine doğrudan commit, force push ve paylaşılan geçmişi yeniden yazmak yasaktır. Geri alma için git revert kullan (R-11).
 
 ## Trivial changes
-<!-- Set at bootstrap. Applies only to requests the change-request triage rubric
-     (workflows/change-request.md) classifies as TRIVIAL: no acceptance criterion changes, no shared code. -->
-- Policy: **(1) PR + one reviewer, no spec** — default; alternatives: (2) direct commit allowed on a
-  `trivial/<short-name>` branch · (3) everything goes through a mini-spec (`specs/TEMPLATE-mini.md`,
-  its number from `./scripts/number spec`; no ANALYZE here: run the self-critique pass of
-  `prompts/spec.md`, then `Self-critique: done`).
-- Always: one narrow commit, `scripts/check` green. A second file or a new test means re-triage.
+
+Policy: (1) PR + one reviewer, no spec. Yalnız workflows/change-request.md kapsamındaki TRIVIAL değişikliklerde trivial/<short-name> dalı, tek dar commit, başarılı scripts/check ve bir inceleyici gerekir. Kabul kriteri veya ortak kod değişmez. İkinci dosya veya yeni test gerekirse yeniden sınıflandır.
 
 ## Pull requests
-- The gate list completed (`.github/pull_request_template.md`, or `docs/ship-checklist.md` on any
-  host); `./scripts/ci` green in CI — with no host, `./scripts/ci --base <default branch>` green on
-  the branch before the merge; squash-merge.
+
+.github/pull_request_template.md veya docs/ship-checklist.md listesini tamamla. Tam CI başarısı ve insanın SHIP onayı sonrasında squash merge uygula.
