@@ -37,5 +37,6 @@ Kaynak: Araç Karnesi Alan Tanım Dokümanı v1.4 ve kurulum görüşmesi. Araç
 Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve dolum ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Dolum ayrıntısı ikinci ödeme değildir.
 
 ## Sensitive areas
+<!-- Sensitive areas: every gate stays the human's -->
 
 Kimlik doğrulama ve yetkilendirme, kişisel veriler ve belgeler, finansal hesaplamalar, cihazlar arası eşitleme. İlgili spec içinde Sensitive area: alanını doldur. Lite dahil netleştirme ve tüm kapılarda insan karar verir. Yalnız belge düzeltmeleri dışında her tur yeniden incelenir. QA her kriter için kasıtlı bir bozulmanın testi kırdığını gösterir.

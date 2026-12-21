@@ -272,9 +272,11 @@ function fixtureRelease(): string {
   fs.mkdirSync(dir);
   const listed = execFileSync('git', ['-C', repo, 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   for (const f of listed) {
-    if (!fs.existsSync(path.join(repo, f))) continue;
+    // Release fixtures represent the template before project bootstrap.
+    if (f === 'scripts/check.conf' || !fs.existsSync(path.join(repo, f))) continue;
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
-    fs.copyFileSync(path.join(repo, f), path.join(dir, f));
+    const source = f === 'AGENTS.md' ? '.anew-dev/fixtures/unconfigured-agents.md' : f;
+    fs.copyFileSync(path.join(repo, source), path.join(dir, f));
   }
   git(dir, 'init', '-q');
   git(dir, 'config', 'core.autocrlf', 'false');
