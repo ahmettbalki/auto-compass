@@ -29,4 +29,4 @@ Kaynak: kurulum görüşmesi ve v1.4. Para ve tarih dönüşümünde yukarıdaki
 
 ## Enforced by tooling
 
-İlk iskelette C# nullable ve uyarıları hata sayma, Dart biçim kontrolü ve statik analiz etkinleştirilecek. Yasak bağımlılıklar mimari testlerle korunacak. Henüz etkin doğrulama adımı yok.
+C# nullable ve uyarıların hata sayılması, Dart biçim kontrolü ve statik analiz scripts/check içinde zorunludur. İş modülleri eklendiğinde yasak bağımlılıklar mimari testlerle korunacak.

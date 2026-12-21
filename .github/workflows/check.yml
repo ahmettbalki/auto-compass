@@ -24,10 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The bootstrap workflow may add toolchain setup steps here (e.g. setup-java, setup-node)
-      # to match the commands it writes into scripts/check.conf.
-      # --fast is for the inner loop only; CI always runs the full contract (docs/testing.md).
-      - name: Verification contract (skipped while scripts/check.conf does not exist — pre-bootstrap)
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - name: Verify API, mobile and PostgreSQL integration
         run: ./scripts/ci check
 
   extension:
