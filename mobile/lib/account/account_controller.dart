@@ -134,12 +134,26 @@ class AccountController extends ChangeNotifier {
     _epoch++;
     if (_revoke != null) _pending.add(_revoke!);
     _clear();
-    busy = false;
+    busy = true;
     error = expired
         ? '30 gün işlem yapılmadığı için oturumunuz sona erdi.'
         : null;
     _update();
-    await _save();
+    try {
+      await _save();
+      if ((await store.read())['refresh'] != null) throw StateError('logout');
+    } catch (_) {
+      error = 'Çıkış kaydedilemedi. Güvenli depolamayı kontrol edin.';
+      try {
+        await store.erase(_pending.toList());
+        if ((await store.read())['refresh'] != null) throw StateError('logout');
+      } catch (_) {
+        error = 'Çıkış doğrulanamadı. Cihazda oturum bilgisi kalmış olabilir.';
+      }
+    } finally {
+      busy = false;
+      _update();
+    }
     await flush();
   }
 

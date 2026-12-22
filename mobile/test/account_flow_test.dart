@@ -8,11 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class Memory implements SessionStore {
+  bool failWrite = false;
+  @override
+  Future<void> erase(List<String> pending) async {
+    data = {'pending': pending};
+  }
+
   Map<String, dynamic> data = {};
   @override
   Future<Map<String, dynamic>> read() async => data;
   @override
   Future<void> write(Map<String, dynamic> state) async {
+    if (failWrite) throw StateError('storage');
     data = state;
   }
 }
@@ -47,6 +54,35 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  for (final offline in [true, false]) {
+    test(
+      'logout survives failed write and restart, offline=$offline',
+      () async {
+        final api = FakeApi();
+        final memory = Memory();
+        final c = AccountController(api, memory);
+        await c.submit('login', {});
+        memory.failWrite = true;
+        api.offline = offline;
+        await c.logout();
+        expect(c.error, contains('Çıkış'));
+        expect(api.calls.last, 'logout');
+        expect(memory.data, {
+          'pending': ['cancel'],
+        });
+        c.dispose();
+        memory.failWrite = false;
+        api.offline = false;
+        final reopened = AccountController(api, memory);
+        await reopened.restore();
+        await reopened.flush();
+        expect(reopened.accountId, isNull);
+        expect(api.calls, isNot(contains('refresh')));
+        expect(memory.data, {'pending': []});
+        reopened.dispose();
+      },
+    );
+  }
   test(
     'offline logout persists only revocation and cancels late renewal',
     () async {
