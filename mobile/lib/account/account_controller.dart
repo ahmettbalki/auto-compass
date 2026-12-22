@@ -173,16 +173,37 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  Future<void> activity() async {
-    if (_access == null || busy) return;
-    final epoch = _epoch;
-    try {
-      await api.post('activity', {}, access: _access);
-      if (epoch == _epoch) await restore();
-    } on AccountFailure catch (e) {
-      if (epoch == _epoch && e.code == 'session_invalid') await restore();
-    } catch (_) {
-      /* No activity is recorded while offline. */
+  Future<void>? _recording;
+  bool _again = false;
+
+  Future<void> activity() {
+    if (_access == null || _disposed) return Future.value();
+    _again = true;
+    return _recording ??= _record().whenComplete(() => _recording = null);
+  }
+
+  Future<void> _record() async {
+    while (_again && !_disposed && _access != null) {
+      _again = false;
+      final epoch = _epoch;
+      try {
+        await _renewal;
+        if (epoch != _epoch || _access == null) continue;
+        try {
+          await api.post('activity', {}, access: _access);
+        } on AccountFailure catch (e) {
+          if (epoch != _epoch || e.code != 'session_invalid') continue;
+          final previous = _access;
+          await restore();
+          if (epoch != _epoch || _access == null || _access == previous) {
+            continue;
+          }
+          await api.post('activity', {}, access: _access);
+        }
+        if (epoch == _epoch) await restore();
+      } catch (_) {
+        // Çevrimdışı işlem hareketsizlik süresini uzatmaz.
+      }
     }
   }
 

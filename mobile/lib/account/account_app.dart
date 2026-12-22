@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account_controller.dart';
@@ -22,21 +23,15 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
   String? token, notice;
   AccountController get c => widget.controller;
   bool opening = true;
-  DateTime? lastTouch;
-  void _activity() {
-    final now = DateTime.now();
-    if (c.accountId == null ||
-        (lastTouch != null &&
-            now.difference(lastTouch!) < const Duration(minutes: 1))) {
-      return;
-    }
-    lastTouch = now;
-    unawaited(c.activity());
+  bool _key(KeyEvent event) {
+    if (event is KeyDownEvent) unawaited(c.activity());
+    return false;
   }
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_key);
     WidgetsBinding.instance.addObserver(this);
     if (widget.initialLink != null) _link(widget.initialLink!);
     c.restore().whenComplete(() {
@@ -83,6 +78,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_key);
     WidgetsBinding.instance.removeObserver(this);
     _email.dispose();
     _password.dispose();
@@ -153,7 +149,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
           ? 'Hesap oluştur'
           : 'Giriş yap';
       return Listener(
-        onPointerDown: (_) => _activity(),
+        onPointerDown: (_) => unawaited(c.activity()),
         child: PopScope(
           canPop: signedIn || page == _Page.login,
           onPopInvokedWithResult: (popped, _) {

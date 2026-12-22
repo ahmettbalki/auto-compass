@@ -26,6 +26,8 @@ class Memory implements SessionStore {
 
 class FakeApi implements AccountApi {
   bool offline = false;
+  bool expired = false;
+  final used = <String?>[];
   final calls = <String>[];
   Completer<void>? wait;
   @override
@@ -37,12 +39,17 @@ class FakeApi implements AccountApi {
     String? access,
   }) async {
     calls.add(action);
+    if (action == 'activity') {
+      used.add(access);
+      if (expired) throw const AccountFailure('session_invalid');
+    }
+    if (action == 'refresh') expired = false;
     if (offline) throw const AccountFailure('network');
     if (action == 'logout') expect(body, {'revocationToken': 'cancel'});
     await wait?.future;
     return {
       'accountId': 'owner',
-      'accessToken': 'access',
+      'accessToken': action == 'refresh' ? 'renewed' : 'access',
       'refreshToken': 'refresh',
       'revocationToken': 'cancel',
       'inactiveAt': DateTime.now()
@@ -54,6 +61,25 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  test(
+    'expired access retries once and retains the last interaction',
+    () async {
+      final api = FakeApi();
+      final c = AccountController(api, Memory());
+      await c.submit('login', {});
+      api.expired = true;
+      api.wait = Completer<void>();
+      final first = c.activity();
+      await Future<void>.delayed(Duration.zero);
+      expect(api.calls.last, 'refresh');
+      final last = c.activity();
+      api.wait!.complete();
+      await Future.wait([first, last]);
+      expect(api.used, ['access', 'renewed', 'renewed']);
+      expect(api.calls.last, 'refresh');
+      c.dispose();
+    },
+  );
   for (final offline in [true, false]) {
     test(
       'logout survives failed write and restart, offline=$offline',
