@@ -48,11 +48,12 @@ class FakeApi implements AccountApi {
     if (action == 'refresh') expired = false;
     if (offline) throw const AccountFailure('network');
     if (action == 'logout') expect(body, {'revocationToken': 'cancel'});
+    final second = body['email'] == 'second@example.com';
     await wait?.future;
     return {
-      'accountId': 'owner',
+      'accountId': second ? 'second' : 'owner',
       'accessToken': action == 'refresh' ? 'renewed' : 'access',
-      'refreshToken': 'refresh',
+      'refreshToken': second ? 'second-refresh' : 'refresh',
       'revocationToken': 'cancel',
       'inactiveAt': DateTime.now()
           .toUtc()
@@ -63,6 +64,40 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  testWidgets('late owner refresh and back cannot replace second account', (
+    t,
+  ) async {
+    final api = FakeApi();
+    final memory = Memory();
+    final c = AccountController(api, memory);
+    await t.pumpWidget(MaterialApp(home: AccountApp(controller: c)));
+    await t.pumpAndSettle();
+    await c.submit('login', {'email': 'owner@example.com'});
+    await t.pumpAndSettle();
+    expect(c.accountId, 'owner');
+    final delayed = Completer<void>();
+    api.wait = delayed;
+    final renewal = c.restore();
+    expect(api.calls.last, 'refresh');
+    api.wait = null;
+    await t.tap(find.text('Çıkış yap'));
+    await t.pumpAndSettle();
+    expect(c.accountId, isNull);
+    await t.enterText(find.byType(TextFormField).first, 'second@example.com');
+    await t.enterText(find.byType(TextFormField).last, 'another test phrase');
+    await t.tap(find.byType(FilledButton));
+    await t.pumpAndSettle();
+    expect(c.accountId, 'second');
+    delayed.complete();
+    await renewal;
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(c.accountId, 'second');
+    expect(memory.data['refresh'], 'second-refresh');
+    expect(find.text('owner@example.com'), findsNothing);
+    expect(find.text('Hoş geldiniz'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
   for (final reason in ['session_inactive', 'session_invalid']) {
     test('restore reports $reason and clears local access', () async {
       final api = FakeApi()..failure = reason;

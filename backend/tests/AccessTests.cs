@@ -70,6 +70,26 @@ public sealed class AccessTests
         var me = await client.GetFromJsonAsync<Dictionary<string, Guid>>("me");
         Assert.Equal(tokens.AccountId, me!["accountId"]);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("me?accountId=" + Guid.NewGuid())).StatusCode);
+        client.DefaultRequestHeaders.Authorization = null;
+        var second = new { email = "second@example.com", password = "another test phrase" };
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("register", second)).StatusCode);
+        await scope.ServiceProvider.GetRequiredService<RegistrationService>().DispatchPendingAsync(default);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("confirm-email",
+            new { second.email, token = mailbox.Token })).StatusCode);
+        using var otherResponse = await client.PostAsJsonAsync("login", second);
+        otherResponse.EnsureSuccessStatusCode();
+        var other = await otherResponse.Content.ReadFromJsonAsync<SessionTokens>();
+        Assert.NotNull(other);
+        Assert.NotEqual(tokens.AccountId, other.AccountId);
+        foreach (var (current, foreign) in new[] { (other, tokens), (tokens, other) })
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", current.AccessToken);
+            var account = await client.GetFromJsonAsync<Dictionary<string, Guid>>("me");
+            Assert.Equal(current.AccountId, account!["accountId"]);
+            using var denied = await client.GetAsync("me?accountId=" + foreign.AccountId);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            Assert.DoesNotContain(foreign.AccountId.ToString(), await denied.Content.ReadAsStringAsync());
+        }
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("logout", new { tokens.RevocationToken })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("me")).StatusCode);
     }
