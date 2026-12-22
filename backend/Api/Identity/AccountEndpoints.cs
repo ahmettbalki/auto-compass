@@ -4,6 +4,15 @@ namespace AutoCompass.Identity;
 
 public static class AccountEndpoints
 {
+    // Süreyi hesap sorgusundan önce başlat. Yavaş işlemlerde kalıcı kaydı bekle.
+    private static async Task<IResult> AcceptAsync(Func<Task> operation, CancellationToken ct)
+    {
+        var window = Task.Delay(TimeSpan.FromMilliseconds(1500), ct);
+        await operation();
+        await window;
+        return Results.Accepted();
+    }
+
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/accounts");
@@ -14,16 +23,14 @@ public static class AccountEndpoints
         {
             if (!AccountErrors.ValidRegistration(request.Email, request.Password))
                 return AccountErrors.InvalidRegistration();
-            await service.RegisterAsync(request.Email, request.Password, cancellationToken);
-            return Results.Accepted();
+            return await AcceptAsync(() => service.RegisterAsync(request.Email, request.Password, cancellationToken), cancellationToken);
         }).AllowAnonymous();
         group.MapPost("/resend-confirmation", async (
             ResendConfirmationRequest request,
             RegistrationService service,
             CancellationToken cancellationToken) =>
         {
-            await service.ResendAsync(request.Email, cancellationToken);
-            return Results.Accepted();
+            return await AcceptAsync(() => service.ResendAsync(request.Email, cancellationToken), cancellationToken);
         }).AllowAnonymous();
         group.MapPost("/login", async (
             LoginRequest request,

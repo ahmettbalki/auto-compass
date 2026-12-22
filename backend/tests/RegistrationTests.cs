@@ -64,16 +64,31 @@ public sealed class RegistrationTests
             ServerCertificateCustomValidationCallback = (_, presented, _, _) => certificate.Equals(presented)
         };
         using var client = new HttpClient(handler) { BaseAddress = new Uri(app.Urls.Single()) };
-        using var first = await client.PostAsJsonAsync("/api/v1/accounts/register",
+        async Task<HttpResponseMessage> Accepted(string path, object body)
+        {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var response = await client.PostAsJsonAsync(path, body);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+            Assert.True(elapsed.ElapsedMilliseconds >= 1450, $"Early response after {elapsed.ElapsedMilliseconds} ms");
+            return response;
+        }
+        using var first = await Accepted("/api/v1/accounts/register",
             new { email = "http@example.com", password = "a-long-passphrase-value" });
-        using var repeated = await client.PostAsJsonAsync("/api/v1/accounts/register",
+        using var repeated = await Accepted("/api/v1/accounts/register",
             new { email = "http@example.com", password = "a-long-passphrase-value" });
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         Assert.Equal(first.StatusCode, repeated.StatusCode);
         Assert.Single(sender.Delivered);
+        const string resend = "/api/v1/accounts/resend-confirmation";
+        using var unknown = await Accepted(resend, new { email = "unknown@example.com" });
+        using var another = await Accepted("/api/v1/accounts/register",
+            new { email = "pending@example.com", password = "a-long-passphrase-value" });
+        using var pending = await Accepted(resend, new { email = "pending@example.com" });
         using var confirmed = await client.PostAsJsonAsync("/api/v1/accounts/confirm-email",
             new { email = sender.Delivered[0].Email, token = sender.Delivered[0].Token });
         Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+        using var verified = await Accepted(resend, new { email = "http@example.com" });
     }
 
     [Fact]
