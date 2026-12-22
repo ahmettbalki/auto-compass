@@ -16,6 +16,24 @@ class AccountApp extends StatefulWidget {
 }
 
 class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
+  static const _atom = r"[\p{L}\p{M}\p{Nd}!#$%&'*+/=?^_`{|}~-]+";
+  static const _label =
+      r'[\p{L}\p{Nd}](?:[\p{L}\p{M}\p{Nd}-]*[\p{L}\p{M}\p{Nd}])?';
+  static final _address = RegExp(
+    '^$_atom(?:\\.$_atom)*@$_label(?:\\.$_label)+\$',
+    unicode: true,
+  );
+
+  static String? _validateEmail(String? value) {
+    final address = (value ?? '').trim();
+    if (address.length > 256 ||
+        !_address.hasMatch(address) ||
+        address.split('@').last.split('.').any((label) => label.length > 63)) {
+      return 'Geçerli bir e-posta adresi girin.';
+    }
+    return null;
+  }
+
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _form = GlobalKey<FormState>();
@@ -233,13 +251,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
                                       labelText: 'E-posta',
                                       border: OutlineInputBorder(),
                                     ),
-                                    validator: (v) =>
-                                        RegExp(
-                                              r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$',
-                                            ).hasMatch(v!.trim()) &&
-                                            v.trim().length <= 256
-                                        ? null
-                                        : 'Geçerli bir e-posta adresi girin.',
+                                    validator: _validateEmail,
                                   ),
                                   const SizedBox(height: 18),
                                   TextFormField(

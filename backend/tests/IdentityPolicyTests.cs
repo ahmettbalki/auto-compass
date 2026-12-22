@@ -8,6 +8,21 @@ public sealed class IdentityPolicyTests
     [InlineData("owner@.example.com", false)]
     [InlineData("owner@example.com.", false)]
     [InlineData("first.last@mail.example.com", true)]
+    [InlineData("owner@example.com/path", false)]
+    [InlineData("owner@exam/ple.com", false)]
+    [InlineData("owner@example,com.test", false)]
+    [InlineData("owner@-example.com", false)]
+    [InlineData("owner@example-.com", false)]
+    [InlineData("owner..test@example.com", false)]
+    [InlineData(".owner@example.com", false)]
+    [InlineData("owner.@example.com", false)]
+    [InlineData("owner@exam_ple.com", false)]
+    [InlineData("owner@exam ple.com", false)]
+    [InlineData("a@b@example.com", false)]
+    [InlineData("owner@example.com:443", false)]
+    [InlineData("owner@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com", false)]
+    [InlineData("first.last+tag@my-domain.example.com", true)]
+    [InlineData("özgür@örnek.com", true)]
     public void EmailRequiresNonemptyDomainLabels(string address, bool valid)
     {
         Assert.Equal(valid, AccountErrors.ValidEmail(address));

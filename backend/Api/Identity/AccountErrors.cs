@@ -5,11 +5,21 @@ namespace AutoCompass.Identity;
 
 public static partial class AccountErrors
 {
-    [GeneratedRegex(@"\A[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+\z", RegexOptions.NonBacktracking)]
+    private const string Atom = @"[\p{L}\p{M}\p{Nd}!#$%&'*+/=?^_`{|}~-]+";
+    private const string Label = @"[\p{L}\p{Nd}](?:[\p{L}\p{M}\p{Nd}-]*[\p{L}\p{M}\p{Nd}])?";
+
+    [GeneratedRegex(@"\A" + Atom + @"(?:\." + Atom + ")*@" + Label + @"(?:\." + Label + @")+\z",
+        RegexOptions.NonBacktracking)]
     private static partial Regex Address();
 
-    public static bool ValidEmail([NotNullWhen(true)] string? email) =>
-        email is { Length: > 0 and <= 256 } && Address().IsMatch(email.Trim());
+    public static bool ValidEmail([NotNullWhen(true)] string? email)
+    {
+        if (email is not { Length: > 0 and <= 256 }) return false;
+        var address = email.Trim();
+        if (!Address().IsMatch(address)) return false;
+        var domain = address[(address.IndexOf('@') + 1)..];
+        return domain.Split('.').All(label => label.Length <= 63);
+    }
 
     public static bool ValidPassword([NotNullWhen(true)] string? password, int minimum = 1) =>
         password is { Length: <= 256 } && password.EnumerateRunes().Count() is var count &&

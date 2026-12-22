@@ -435,6 +435,19 @@ void main() {
       await t.pumpAndSettle();
       await t.enterText(fields.last, 'a-long-passphrase-value');
       for (final address in [
+        'owner@example.com/path',
+        'owner@exam/ple.com',
+        'owner@example,com.test',
+        'owner@-example.com',
+        'owner@example-.com',
+        'owner..test@example.com',
+        '.owner@example.com',
+        'owner.@example.com',
+        'owner@exam_ple.com',
+        'owner@exam ple.com',
+        'a@b@example.com',
+        'owner@example.com:443',
+        'owner@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com',
         'owner@example..com',
         'owner@.example.com',
         'owner@example.com.',
@@ -444,6 +457,18 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Geçerli bir e-posta adresi girin.'), findsOneWidget);
         expect(find.text('E-postanızı doğrulayın'), findsNothing);
+        expect(api.calls, isEmpty);
+      }
+      for (final address in [
+        'first.last+tag@my-domain.example.com',
+        'özgür@örnek.com',
+      ]) {
+        await t.enterText(fields.first, address);
+        await t.enterText(fields.last, 'short');
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+        expect(find.text('Geçerli bir e-posta adresi girin.'), findsNothing);
+        expect(find.text('Parola 15–128 karakter olmalı.'), findsOneWidget);
         expect(api.calls, isEmpty);
       }
       await t.enterText(fields.first, 'first.last@mail.example.com');

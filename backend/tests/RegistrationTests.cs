@@ -73,13 +73,37 @@ public sealed class RegistrationTests
             Assert.True(elapsed.ElapsedMilliseconds >= 1450, $"Early response after {elapsed.ElapsedMilliseconds} ms");
             return response;
         }
-        foreach (var email in new[] { "owner@example..com", "owner@.example.com", "owner@example.com." })
+        foreach (var email in new[]
+        {
+            "owner@example.com/path",
+            "owner@exam/ple.com",
+            "owner@example,com.test",
+            "owner@-example.com",
+            "owner@example-.com",
+            "owner..test@example.com",
+            ".owner@example.com",
+            "owner.@example.com",
+            "owner@exam_ple.com",
+            "owner@example..com",
+            "owner@.example.com",
+            "owner@example.com.",
+            "owner@exam ple.com",
+            "a@b@example.com",
+            "owner@example.com:443",
+            "owner@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+        })
         {
             using var invalid = await client.PostAsJsonAsync("/api/v1/accounts/register",
                 new { email, password = "a-long-passphrase-value" });
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         }
         Assert.Empty(sender.Delivered);
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            Assert.False(await db.Users.AnyAsync());
+            Assert.False(await db.EmailChallenges.AnyAsync());
+        }
         using var first = await Accepted("/api/v1/accounts/register",
             new { email = "http@example.com", password = "a-long-passphrase-value" });
         using var repeated = await Accepted("/api/v1/accounts/register",
