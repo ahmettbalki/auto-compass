@@ -24,7 +24,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
   AccountController get c => widget.controller;
   bool opening = true;
   bool _key(KeyEvent event) {
-    if (event is KeyDownEvent) unawaited(c.activity());
+    if (event is KeyDownEvent) c.interaction();
     return false;
   }
 
@@ -157,7 +157,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
           ? 'Hesap oluştur'
           : 'Giriş yap';
       return Listener(
-        onPointerDown: (_) => unawaited(c.activity()),
+        onPointerDown: (_) => c.interaction(),
         child: PopScope(
           canPop: signedIn || page == _Page.login,
           onPopInvokedWithResult: (popped, _) {

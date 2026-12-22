@@ -53,6 +53,7 @@ class Memory implements SessionStore {
 class FakeApi implements AccountApi {
   bool offline = false;
   bool expired = false;
+  bool receipts = false;
   String? failure;
   final used = <String?>[];
   final calls = <String>[];
@@ -69,6 +70,12 @@ class FakeApi implements AccountApi {
     if (failure != null) throw AccountFailure(failure!);
     if (action == 'activity') {
       used.add(access);
+      if (receipts) {
+        return {
+          'recordedAt': '2026-01-01T00:00:00Z',
+          'inactiveAt': '2026-01-31T00:00:00Z',
+        };
+      }
       if (expired) throw const AccountFailure('session_invalid');
     }
     if (action == 'refresh') expired = false;
@@ -90,6 +97,31 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  testWidgets(
+    'burst keeps trailing activity and retries 429 without rotation',
+    (t) async {
+      final api = FakeApi()..receipts = true;
+      final c = AccountController(api, Memory());
+      await c.submit('login', {});
+      for (var n = 0; n < 80; n++) {
+        c.interaction();
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      expect(api.calls, ['login', 'activity']);
+      api.failure = 'rate_limit';
+      await t.pump(const Duration(seconds: 2));
+      expect(api.calls, ['login', 'activity', 'activity']);
+      api.failure = null;
+      c.interaction();
+      await t.pump(const Duration(minutes: 1));
+      expect(api.calls, ['login', 'activity', 'activity', 'activity']);
+      expect(api.used, hasLength(2));
+      await c.logout();
+      await t.pump(const Duration(minutes: 2));
+      expect(api.calls.last, 'logout');
+      c.dispose();
+    },
+  );
   test(
     'two failed writes preserve revocation across offline restart',
     () async {

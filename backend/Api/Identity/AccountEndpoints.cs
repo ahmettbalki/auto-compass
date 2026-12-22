@@ -83,9 +83,9 @@ public static class AccountEndpoints
             return context.Request.Query.Count == 0 ? Results.Ok(new { accountId = owner }) : Results.Forbid();
         }).RequireAuthorization();
         group.MapPost("/activity", async (HttpContext context, SessionService service, CancellationToken ct) =>
-            await service.RecordActivityAsync(Guid.Parse(context.User.FindFirst("sid")!.Value),
-                Guid.Parse(context.User.FindFirst("sub")!.Value), ct)
-                ? Results.NoContent() : Results.Unauthorized()).RequireAuthorization();
+            await service.ExtendAsync(Guid.Parse(context.User.FindFirst("sid")!.Value),
+                Guid.Parse(context.User.FindFirst("sub")!.Value), ct) is { } receipt
+                ? Results.Ok(receipt) : Results.Unauthorized()).RequireAuthorization();
         return endpoints;
     }
 }

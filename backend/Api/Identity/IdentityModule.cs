@@ -16,6 +16,17 @@ namespace AutoCompass.Identity;
 
 public static class IdentityModule
 {
+    private static string QuotaKey(HttpContext context)
+    {
+        var lane = context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch
+        {
+            "/api/v1/accounts/activity" => "activity",
+            "/api/v1/accounts/logout" => "logout",
+            _ => "account"
+        };
+        return $"{lane}:{context.Connection.RemoteIpAddress}";
+    }
+
     public static void AddAccountServices(this WebApplicationBuilder builder)
     {
         builder.Services.AddDataProtection();
@@ -24,7 +35,7 @@ public static class IdentityModule
             options.RejectionStatusCode = 429;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 context.Request.Path.StartsWithSegments("/api/v1/accounts")
-                    ? RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    ? RateLimitPartition.GetFixedWindowLimiter(QuotaKey(context),
                         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1) })
                     : RateLimitPartition.GetNoLimiter("public"));
         });

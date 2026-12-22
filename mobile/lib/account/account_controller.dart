@@ -129,6 +129,8 @@ class AccountController extends ChangeNotifier {
 
   void _clear() {
     _expiry?.cancel();
+    _cooldown?.cancel();
+    _trailing = _again = false;
     accountId = _access = _refresh = _revoke = null;
   }
 
@@ -175,6 +177,28 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  Timer? _cooldown;
+  bool _trailing = false;
+
+  void interaction() {
+    if (_disposed || _access == null) return;
+    if (_cooldown?.isActive ?? false) {
+      _trailing = true;
+      return;
+    }
+    _schedule(const Duration(seconds: 5));
+    unawaited(activity());
+  }
+
+  void _schedule(Duration delay) {
+    _cooldown?.cancel();
+    _cooldown = Timer(delay, () {
+      if (!_trailing) return;
+      _trailing = false;
+      interaction();
+    });
+  }
+
   Future<void>? _recording;
   bool _again = false;
 
@@ -191,18 +215,34 @@ class AccountController extends ChangeNotifier {
       try {
         await _renewal;
         if (epoch != _epoch || _access == null) continue;
+        Map<String, dynamic> receipt;
         try {
-          await api.post('activity', {}, access: _access);
+          receipt = await api.post('activity', {}, access: _access);
         } on AccountFailure catch (e) {
-          if (epoch != _epoch || e.code != 'session_invalid') continue;
+          if (epoch != _epoch || e.code != 'session_invalid') rethrow;
           final previous = _access;
           await restore();
           if (epoch != _epoch || _access == null || _access == previous) {
             continue;
           }
-          await api.post('activity', {}, access: _access);
+          receipt = await api.post('activity', {}, access: _access);
         }
-        if (epoch == _epoch) await restore();
+        if (epoch != _epoch) continue;
+        if (receipt['recordedAt'] == null) {
+          // Eski sunucunun boş yanıtı için süreyi yenileme ile al.
+          await restore();
+          continue;
+        }
+        final start = DateTime.parse(receipt['recordedAt'] as String);
+        final end = DateTime.parse(receipt['inactiveAt'] as String);
+        _expiry?.cancel();
+        _expiry = Timer(end.difference(start), () => logout(expired: true));
+      } on AccountFailure catch (e) {
+        if (epoch == _epoch && e.code == 'rate_limit') {
+          _again = false;
+          _trailing = true;
+          _schedule(const Duration(minutes: 1));
+        }
       } catch (_) {
         // Çevrimdışı işlem hareketsizlik süresini uzatmaz.
       }
@@ -211,6 +251,7 @@ class AccountController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cooldown?.cancel();
     _disposed = true;
     _epoch++;
     _expiry?.cancel();

@@ -120,6 +120,17 @@ public sealed class AccessTests
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
             Assert.DoesNotContain(foreign.AccountId.ToString(), await denied.Content.ReadAsStringAsync());
         }
+        ActivityReceipt? last = null;
+        for (var i = 0; i < 40; i++)
+        {
+            using var recorded = await client.PostAsJsonAsync("activity", new { });
+            recorded.EnsureSuccessStatusCode();
+            last = await recorded.Content.ReadFromJsonAsync<ActivityReceipt>();
+            Assert.NotNull(last);
+            Assert.Equal(TimeSpan.FromDays(30), last.InactiveAt - last.RecordedAt);
+        }
+        Assert.True(last!.InactiveAt > tokens.InactiveAt);
+        await Problem(await client.PostAsJsonAsync("activity", new { }), 429, "rate_limit");
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("logout", new { tokens.RevocationToken })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("me")).StatusCode);
         for (var attempt = 0; attempt <= 40; attempt++)

@@ -79,13 +79,17 @@ public sealed class SessionService(
     public Task<bool> IsActiveAsync(Guid id, Guid owner, CancellationToken ct) =>
         Active(id, clock.GetUtcNow()).AnyAsync(x => x.AccountId == owner, ct);
 
-    public async Task<bool> RecordActivityAsync(Guid id, Guid owner, CancellationToken ct)
+    public async Task<bool> RecordActivityAsync(Guid id, Guid owner, CancellationToken ct) =>
+        await ExtendAsync(id, owner, ct) != null;
+
+    public async Task<ActivityReceipt?> ExtendAsync(Guid id, Guid owner, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var until = now.Add(settings.Value.InactivityLimit);
         return await Active(id, now).Where(x => x.AccountId == owner && x.LastActivityAt <= now)
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.LastActivityAt, now)
-                .SetProperty(x => x.AbsoluteExpiresAt, until), ct) == 1;
+                .SetProperty(x => x.AbsoluteExpiresAt, until), ct) == 1
+            ? new ActivityReceipt(now, until) : null;
     }
 
     private Task CloseAsync(Guid id, CancellationToken ct) =>
@@ -95,6 +99,8 @@ public sealed class SessionService(
     public Task RevokeAsync(string value, CancellationToken ct) =>
         (Read(revoke, value) ?? Read(refresh, value)) is Guid id ? CloseAsync(id, ct) : Task.CompletedTask;
 }
+
+public sealed record ActivityReceipt(DateTimeOffset RecordedAt, DateTimeOffset InactiveAt);
 
 public sealed record SessionTokens(Guid AccountId, string AccessToken, string RefreshToken,
     string RevocationToken, DateTimeOffset ExpiresAt, DateTimeOffset InactiveAt);
