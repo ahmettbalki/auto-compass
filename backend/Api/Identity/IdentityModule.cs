@@ -131,7 +131,19 @@ public static class IdentityModule
                 context.Response.Headers.CacheControl = "no-store";
                 if (!context.Request.IsHttps) { context.Response.StatusCode = 404; return; }
             }
-            await next();
+            try
+            {
+                await next();
+            }
+            catch (Exception ex) when (context.Request.Path.StartsWithSegments("/api/v1/accounts") &&
+                !context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+            {
+                context.Response.Clear();
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.StatusCode = ex is BadHttpRequestException bad ? bad.StatusCode : 500;
+                app.Logger.LogError("Account request failed with {ErrorType}", ex.GetType().Name);
+                // Dıştaki durum kodu işleyicisi tek tip güvenli hata gövdesini üretir.
+            }
         });
         app.UseRateLimiter();
         app.UseAuthentication();

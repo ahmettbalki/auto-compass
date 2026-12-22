@@ -40,6 +40,8 @@ public sealed class AccessTests
         await db.Database.MigrateAsync();
         app.MapReadiness();
         app.UseAccounts();
+        app.MapGet("/api/v1/accounts/test-failure", (Func<string>)(() =>
+            throw new InvalidOperationException("private-marker"))).AllowAnonymous();
         await app.StartAsync();
         using var client = new HttpClient(new HttpClientHandler
         {
@@ -53,12 +55,15 @@ public sealed class AccessTests
                 Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
                 var body = await response.Content.ReadAsStringAsync();
                 Assert.DoesNotContain("private-marker", body);
+                Assert.DoesNotContain("InvalidOperationException", body);
+                Assert.DoesNotContain("stackTrace", body);
                 using var json = System.Text.Json.JsonDocument.Parse(body);
                 Assert.Equal(status, json.RootElement.GetProperty("status").GetInt32());
                 Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
                 Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("title").GetString()));
             }
         }
+        await Problem(await client.GetAsync("test-failure"), 500, "server_error");
         await Problem(await client.GetAsync("me"), 401, "session_invalid");
         await Problem(await client.PostAsync("login",
             new StringContent("{private-marker", System.Text.Encoding.UTF8, "application/json")), 400, "invalid_request");
