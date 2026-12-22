@@ -54,6 +54,7 @@ class FakeApi implements AccountApi {
   bool offline = false;
   bool expired = false, refreshLimited = false;
   bool receipts = false;
+  DateTime? recordedAt;
   String? failure;
   final used = <String?>[];
   final calls = <String>[];
@@ -72,9 +73,12 @@ class FakeApi implements AccountApi {
       used.add(access);
       if (expired) throw const AccountFailure('session_invalid');
       if (receipts) {
+        final recorded = recordedAt ?? DateTime.now().toUtc();
         return {
-          'recordedAt': '2026-01-01T00:00:00Z',
-          'inactiveAt': '2026-01-31T00:00:00Z',
+          'recordedAt': recorded.toIso8601String(),
+          'inactiveAt': recorded
+              .add(const Duration(days: 30))
+              .toIso8601String(),
         };
       }
     }
@@ -100,6 +104,44 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  for (final overdue in [false, true]) {
+    testWidgets(
+      'server deadline closes welcome after delayed receipt, overdue=$overdue',
+      (t) async {
+        final recorded = DateTime.utc(2025, 1, 1);
+        final deadline = recorded.add(const Duration(days: 30));
+        var now = recorded;
+        final api = FakeApi()
+          ..receipts = true
+          ..recordedAt = recorded;
+        final c = AccountController(api, Memory(), now: () => now);
+        await t.pumpWidget(AccountApp(controller: c));
+        await t.pumpAndSettle();
+        await c.submit('login', {});
+        await t.pumpAndSettle();
+        expect(find.text('Hoş geldiniz'), findsOneWidget);
+        now = overdue
+            ? deadline.add(const Duration(seconds: 1))
+            : recorded.add(const Duration(seconds: 10));
+        await c.activity();
+        if (!overdue) {
+          final remaining = deadline.difference(now);
+          now = deadline.subtract(const Duration(milliseconds: 1));
+          await t.pump(remaining - const Duration(milliseconds: 1));
+          expect(find.text('Hoş geldiniz'), findsOneWidget);
+          expect(c.accountId, 'owner');
+          now = deadline;
+          await t.pump(const Duration(milliseconds: 1));
+        }
+        expect(c.accountId, isNull);
+        await t.pumpAndSettle();
+        expect(find.text('Hoş geldiniz'), findsNothing);
+        expect(find.textContaining('30 gün işlem yapılmadığı'), findsOneWidget);
+        expect(api.calls.last, 'logout');
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
   for (final signOut in [false, true]) {
     testWidgets('401 then refresh 429 without further input, logout=$signOut', (
       t,

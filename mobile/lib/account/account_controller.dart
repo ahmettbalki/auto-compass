@@ -6,7 +6,9 @@ import 'account_api.dart';
 import 'session_store.dart';
 
 class AccountController extends ChangeNotifier {
-  AccountController(this.api, this.store);
+  AccountController(this.api, this.store, {DateTime Function()? now})
+    : _now = now ?? DateTime.now;
+  final DateTime Function() _now;
   final AccountApi api;
   final SessionStore store;
   String? accountId, error, _access, _refresh, _revoke;
@@ -94,12 +96,18 @@ class AccountController extends ChangeNotifier {
     if (epoch != _epoch) return;
     accountId = id;
     _access = access;
-    _expiry?.cancel();
-    _expiry = Timer(
-      until.difference(DateTime.now()),
-      () => logout(expired: true),
-    );
+    _setExpiry(until);
     unawaited(flush());
+  }
+
+  void _setExpiry(DateTime until) {
+    _expiry?.cancel();
+    final remaining = until.difference(_now());
+    if (remaining <= Duration.zero) {
+      unawaited(logout(expired: true));
+      return;
+    }
+    _expiry = Timer(remaining, () => logout(expired: true));
   }
 
   bool _restoring = false;
@@ -260,10 +268,7 @@ class AccountController extends ChangeNotifier {
           await restore();
           continue;
         }
-        final start = DateTime.parse(receipt['recordedAt'] as String);
-        final end = DateTime.parse(receipt['inactiveAt'] as String);
-        _expiry?.cancel();
-        _expiry = Timer(end.difference(start), () => logout(expired: true));
+        _setExpiry(DateTime.parse(receipt['inactiveAt'] as String));
       } on AccountFailure catch (e) {
         if (epoch == _epoch && e.code == 'rate_limit') {
           _again = false;
