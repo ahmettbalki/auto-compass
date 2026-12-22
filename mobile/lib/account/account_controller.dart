@@ -1,0 +1,183 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'account_api.dart';
+import 'session_store.dart';
+
+class AccountController extends ChangeNotifier {
+  AccountController(this.api, this.store);
+  final AccountApi api;
+  final SessionStore store;
+  String? accountId, error, _access, _refresh, _revoke;
+  final _pending = <String>{};
+  bool busy = false, _disposed = false, _loaded = false;
+  int _epoch = 0;
+  Future<void>? _renewal, _drain;
+  Future<void> _writes = Future.value();
+  Timer? _expiry, _retry;
+
+  void _update() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _save() {
+    final snapshot = <String, dynamic>{
+      if (_refresh != null) 'refresh': _refresh,
+      if (_revoke != null) 'revoke': _revoke,
+      'pending': _pending.toList(),
+    };
+    final next = _writes.then((_) => store.write(snapshot));
+    _writes = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<bool> _run(Future<void> Function(int) action) async {
+    if (busy || _disposed) return false;
+    final epoch = _epoch;
+    busy = true;
+    error = null;
+    _update();
+    try {
+      await action(epoch);
+      return epoch == _epoch;
+    } catch (ex) {
+      if (epoch != _epoch) return false;
+      final code = ex is AccountFailure ? ex.code : 'network';
+      error = switch (code) {
+        'invalid_credentials' => 'E-posta veya parola hatalı.',
+        'confirmation_invalid' => 'Bağlantı geçersiz, kullanılmış veya süresi dolmuş. Yeni bir ileti isteyin.',
+        'session_invalid' =>
+          'Oturumunuz sona erdi. Lütfen yeniden giriş yapın.',
+        'rate_limit' =>
+          'Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.',
+        _ => 'Bağlantı kurulamadı. Lütfen tekrar deneyin.',
+      };
+      if (code == 'session_invalid') {
+        _clear();
+        await _save();
+      }
+      return false;
+    } finally {
+      if (epoch == _epoch) {
+        busy = false;
+        _update();
+      }
+    }
+  }
+
+  Future<bool> submit(String action, Map<String, String> body) =>
+      _run((epoch) async {
+        final data = await api.post(action, body);
+        if (action == 'login' && epoch == _epoch) await _accept(data, epoch);
+      });
+
+  Future<void> _accept(Map<String, dynamic> data, int epoch) async {
+    final id = data['accountId'] as String;
+    final access = data['accessToken'] as String;
+    final until = DateTime.parse(data['inactiveAt'] as String);
+    final refresh = data['refreshToken'] as String;
+    final revoke = data['revocationToken'] as String;
+    if (_revoke != null &&
+        _refresh != null &&
+        accountId == null &&
+        _refresh != refresh &&
+        !_restoring) {
+      _pending.add(_revoke!);
+    }
+    _refresh = refresh;
+    _revoke = revoke;
+    await _save();
+    if (epoch != _epoch) return;
+    accountId = id;
+    _access = access;
+    _expiry?.cancel();
+    _expiry = Timer(
+      until.difference(DateTime.now()),
+      () => logout(expired: true),
+    );
+    unawaited(flush());
+  }
+
+  bool _restoring = false;
+  Future<void> restore() =>
+      _renewal ??= _restore().whenComplete(() => _renewal = null);
+  Future<void> _restore() async {
+    await _run((epoch) async {
+      if (!_loaded) {
+        final data = await store.read();
+        if (epoch != _epoch) return;
+        _pending.addAll((data['pending'] as List? ?? []).cast<String>());
+        _refresh = data['refresh'] as String?;
+        _revoke = data['revoke'] as String?;
+        _loaded = true;
+      }
+      unawaited(flush());
+      if (_refresh == null) return;
+      final data = await api.post('refresh', {'refreshToken': _refresh});
+      if (epoch != _epoch) return;
+      _restoring = true;
+      try {
+        await _accept(data, epoch);
+      } finally {
+        _restoring = false;
+      }
+    });
+  }
+
+  void _clear() {
+    _expiry?.cancel();
+    accountId = _access = _refresh = _revoke = null;
+  }
+
+  Future<void> logout({bool expired = false}) async {
+    _epoch++;
+    if (_revoke != null) _pending.add(_revoke!);
+    _clear();
+    busy = false;
+    error = expired
+        ? '30 gün işlem yapılmadığı için oturumunuz sona erdi.'
+        : null;
+    _update();
+    await _save();
+    await flush();
+  }
+
+  Future<void> flush() => _drain ??= _flush().whenComplete(() => _drain = null);
+  Future<void> _flush() async {
+    _retry?.cancel();
+    while (_pending.isNotEmpty && !_disposed) {
+      final value = _pending.first;
+      try {
+        await api.post('logout', {'revocationToken': value});
+        _pending.remove(value);
+        await _save();
+      } catch (_) {
+        if (!_disposed) _retry = Timer(const Duration(seconds: 15), flush);
+        return;
+      }
+    }
+  }
+
+  Future<void> activity() async {
+    if (_access == null || busy) return;
+    final epoch = _epoch;
+    try {
+      await api.post('activity', {}, access: _access);
+      if (epoch == _epoch) await restore();
+    } on AccountFailure catch (e) {
+      if (epoch == _epoch && e.code == 'session_invalid') await restore();
+    } catch (_) {
+      /* No activity is recorded while offline. */
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _epoch++;
+    _expiry?.cancel();
+    _retry?.cancel();
+    super.dispose();
+  }
+}

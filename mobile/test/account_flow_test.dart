@@ -1,0 +1,135 @@
+import 'dart:async';
+
+import 'package:auto_compass/account/account_api.dart';
+import 'package:auto_compass/account/account_app.dart';
+import 'package:auto_compass/account/account_controller.dart';
+import 'package:auto_compass/account/session_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class Memory implements SessionStore {
+  Map<String, dynamic> data = {};
+  @override
+  Future<Map<String, dynamic>> read() async => data;
+  @override
+  Future<void> write(Map<String, dynamic> state) async {
+    data = state;
+  }
+}
+
+class FakeApi implements AccountApi {
+  bool offline = false;
+  final calls = <String>[];
+  Completer<void>? wait;
+  @override
+  Uri get baseUri => Uri.parse('https://example.invalid');
+  @override
+  Future<Map<String, dynamic>> post(
+    String action,
+    Map<String, Object?> body, {
+    String? access,
+  }) async {
+    calls.add(action);
+    if (offline) throw const AccountFailure('network');
+    if (action == 'logout') expect(body, {'revocationToken': 'cancel'});
+    await wait?.future;
+    return {
+      'accountId': 'owner',
+      'accessToken': 'access',
+      'refreshToken': 'refresh',
+      'revocationToken': 'cancel',
+      'inactiveAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 30))
+          .toIso8601String(),
+    };
+  }
+}
+
+void main() {
+  test(
+    'offline logout persists only revocation and cancels late renewal',
+    () async {
+      final api = FakeApi();
+      final memory = Memory();
+      final c = AccountController(api, memory);
+      await c.restore();
+      await c.submit('login', {});
+      expect(memory.data.values, isNot(contains('access')));
+      api.wait = Completer<void>();
+      final renewal = c.restore();
+      final duplicate = c.restore();
+      api.offline = true;
+      await c.logout();
+      expect(memory.data, {
+        'pending': ['cancel'],
+      });
+      api.wait!.complete();
+      await Future.wait([renewal, duplicate]);
+      expect(api.calls.where((v) => v == 'refresh'), hasLength(1));
+      expect(c.accountId, isNull);
+      c.dispose();
+      api.offline = false;
+      final reopened = AccountController(api, memory);
+      await reopened.restore();
+      await reopened.flush();
+      expect(reopened.accountId, isNull);
+      expect(memory.data, {'pending': []});
+      reopened.dispose();
+    },
+  );
+
+  for (final size in [const Size(360, 700), const Size(900, 1100)]) {
+    testWidgets('registration, errors and retry on ${size.width}', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = size;
+      addTearDown(t.view.reset);
+      final api = FakeApi();
+      final c = AccountController(api, Memory());
+      await t.pumpWidget(MaterialApp(home: AccountApp(controller: c)));
+      await t.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await t.tap(find.byType(FilledButton));
+      await t.pumpAndSettle();
+      expect(find.text('Parolanızı girin.'), findsOneWidget);
+      expect(find.text('Geçerli bir e-posta adresi girin.'), findsOneWidget);
+      await t.tap(find.widgetWithText(TextButton, 'Hesap oluştur'));
+      await t.pumpAndSettle();
+      await t.enterText(fields.first, 'owner@example.com');
+      for (final n in [14, 129]) {
+        await t.enterText(fields.last, '🚗' * n);
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+        expect(find.text('Parola 15–128 karakter olmalı.'), findsOneWidget);
+        expect(api.calls, isEmpty);
+      }
+      api.offline = true;
+      await t.enterText(fields.last, '🚗' * 128);
+      await t.tap(find.byType(FilledButton));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Bağlantı kurulamadı'), findsOneWidget);
+      api.offline = false;
+      api.wait = Completer<void>();
+      await t.enterText(fields.last, '🚗' * 15);
+      await t.tap(find.byType(FilledButton));
+      await t.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await t.tap(find.byType(FilledButton));
+      expect(api.calls, ['register', 'register']);
+      api.wait!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Yeniden gönder'), findsOneWidget);
+      await t.tap(find.text('Yeniden gönder'));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'resend-confirmation');
+      await t.tap(find.text('Girişe dön'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<EditableText>(find.byType(EditableText).last).controller.text,
+        isEmpty,
+      );
+      expect(t.takeException(), isNull);
+    });
+  }
+}
