@@ -31,7 +31,7 @@ public static class AccountEndpoints
             CancellationToken cancellationToken) =>
         {
             if (!AccountErrors.ValidEmail(request.Email)) return AccountErrors.InvalidInput();
-            return await AcceptAsync(() => service.ResendAsync(request.Email, cancellationToken), cancellationToken);
+            return await AcceptAsync(() => service.EnqueueResendAsync(request.Email, cancellationToken), cancellationToken);
         }).AllowAnonymous();
         group.MapPost("/login", async (
             LoginRequest request,

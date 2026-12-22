@@ -89,6 +89,29 @@ public sealed class RegistrationTests
             new { email = sender.Delivered[0].Email, token = sender.Delivered[0].Token });
         Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
         using var verified = await Accepted(resend, new { email = "http@example.com" });
+        await using var worker = app.Services.CreateAsyncScope();
+        var service = worker.ServiceProvider.GetRequiredService<RegistrationService>();
+        sender.Block = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatch = service.DispatchPendingAsync(default);
+        try
+        {
+            await sender.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var responses = await Task.WhenAll(new[] { "unknown", "http", "pending" }
+                .Select(name => Accepted(resend, new { email = name + "@example.com" })))
+                .WaitAsync(TimeSpan.FromSeconds(12));
+            foreach (var response in responses) response.Dispose();
+            Assert.False(dispatch.IsCompleted);
+        }
+        finally
+        {
+            sender.Block.SetResult();
+            await dispatch;
+        }
+        Assert.Equal(3, sender.Delivered.Count);
+        Assert.Equal("pending@example.com", sender.Delivered.Last().Email);
+        await service.DispatchPendingAsync(default);
+        Assert.Equal(4, sender.Delivered.Count);
+        Assert.Equal("pending@example.com", sender.Delivered.Last().Email);
     }
 
     [Fact]
@@ -207,6 +230,8 @@ public sealed class RegistrationTests
     private sealed class CapturingSender : IVerificationSender
     {
         public List<(string Email, string Token)> Delivered { get; } = [];
+        public TaskCompletionSource? Block { get; set; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool FailNext { get; set; }
         public Task SendAsync(string email, string token, CancellationToken cancellationToken)
         {
@@ -216,7 +241,9 @@ public sealed class RegistrationTests
                 FailNext = false;
                 throw new HttpRequestException("mail unavailable");
             }
-            return Task.CompletedTask;
+            if (Block == null) return Task.CompletedTask;
+            Started.TrySetResult();
+            return Block.Task;
         }
     }
 

@@ -104,8 +104,45 @@ public sealed class RegistrationService(
     private Task LockAccountAsync(Guid id, CancellationToken ct) =>
         database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Accounts\" WHERE \"Id\" = {id} FOR UPDATE", ct);
 
+    private readonly IDataProtector _addresses = protection.CreateProtector("Identity.ResendAddress.v1");
+
+    public Task EnqueueResendAsync(string email, CancellationToken ct)
+    {
+        var payload = _addresses.Protect(email.Trim());
+        var expires = clock.GetUtcNow().Add(settings.Value.EmailChallengeLifetime);
+        return database.Database.ExecuteSqlInterpolatedAsync(
+            $"""INSERT INTO "ResendRequests" ("Id", "Payload", "ExpiresAt") VALUES ({Guid.CreateVersion7()}, {payload}, {expires})""", ct);
+    }
+
+    private async Task ProcessResendsAsync(CancellationToken ct)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            await using var tx = await database.Database.BeginTransactionAsync(ct);
+            var rows = await database.Database.SqlQueryRaw<ResendRow>("""
+                SELECT "Id", "Payload", "ExpiresAt" FROM "ResendRequests"
+                ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED
+                """).ToListAsync(ct);
+            if (rows.Count == 0) return;
+            var row = rows[0];
+            if (row.ExpiresAt > clock.GetUtcNow())
+            {
+                string? email;
+                try { email = _addresses.Unprotect(row.Payload); }
+                catch (CryptographicException) { email = null; }
+                if (email != null) await PrepareResendAsync(email, ct);
+            }
+            await database.Database.ExecuteSqlInterpolatedAsync(
+                $"""DELETE FROM "ResendRequests" WHERE "Id" = {row.Id}""", ct);
+            await tx.CommitAsync(ct);
+        }
+    }
+
+    private sealed record ResendRow(Guid Id, string Payload, DateTimeOffset ExpiresAt);
+
     public async Task DispatchPendingAsync(CancellationToken cancellationToken)
     {
+        await ProcessResendsAsync(cancellationToken);
         var now = clock.GetUtcNow();
         await database.EmailChallenges.Where(x => x.ExpiresAt <= now && x.ProtectedDeliveryPayload != null)
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.ProtectedDeliveryPayload, (byte[]?)null), cancellationToken);
@@ -124,18 +161,20 @@ public sealed class RegistrationService(
     public async Task ResendAsync(string? email, CancellationToken cancellationToken)
     {
         if (!AccountErrors.ValidEmail(email)) return;
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var challenge = await PrepareResendAsync(email, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await transaction.DisposeAsync();
+        if (!queueOnly && challenge != null) await DeliverAsync(challenge, challenge.Account.Email!, cancellationToken);
+    }
+
+    private async Task<EmailChallenge?> PrepareResendAsync(string email, CancellationToken ct)
+    {
         var account = await users.FindByEmailAsync(email.Trim());
-        if (account is null) return;
-        EmailChallenge challenge;
-        await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
-        {
-            await LockAccountAsync(account.Id, cancellationToken);
-            await database.Entry(account).ReloadAsync(cancellationToken);
-            if (account.EmailConfirmed) return;
-            challenge = await CreateChallengeAsync(account, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        if (!queueOnly) await DeliverAsync(challenge, account.Email!, cancellationToken);
+        if (account is null) return null;
+        await LockAccountAsync(account.Id, ct);
+        await database.Entry(account).ReloadAsync(ct);
+        return account.EmailConfirmed ? null : await CreateChallengeAsync(account, ct);
     }
 
     public async Task<bool> ConfirmAsync(string? email, string? token, CancellationToken cancellationToken)
