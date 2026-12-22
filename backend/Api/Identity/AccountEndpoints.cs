@@ -49,10 +49,10 @@ public static class AccountEndpoints
             SessionService service,
             CancellationToken cancellationToken) =>
         {
-            var tokens = await service.RotateAsync(request.RefreshToken ?? "", cancellationToken);
+            var (tokens, inactive) = await service.RotateWithReasonAsync(request.RefreshToken ?? "", cancellationToken);
             return tokens is null ? Results.Problem(statusCode: StatusCodes.Status401Unauthorized,
                 title: "Oturum geçersiz veya süresi dolmuş.",
-                extensions: new Dictionary<string, object?> { ["code"] = "session_invalid" })
+                extensions: new Dictionary<string, object?> { ["code"] = inactive ? "session_inactive" : "session_invalid" })
                 : Results.Ok(tokens);
         }).AllowAnonymous();
         group.MapPost("/logout", async (

@@ -54,7 +54,11 @@ public sealed class SessionTests
         Assert.Equal(tablet.InactiveAt, passive.InactiveAt);
         Assert.True(await sessions.RecordActivityAsync(id, owner, default));
         clock.Now = phone.InactiveAt;
+        var expired = await sessions.RotateWithReasonAsync(passive.RefreshToken, default);
+        Assert.Null(expired.Tokens);
+        Assert.True(expired.Inactive);
         Assert.Null(await sessions.RotateAsync(passive.RefreshToken, default));
+        Assert.False((await sessions.RotateWithReasonAsync(passive.RefreshToken, default)).Inactive);
         Assert.NotNull(await sessions.RotateAsync(phone.RefreshToken, default));
         await sessions.RevokeAsync(phone.RevocationToken, default);
         await sessions.RevokeAsync(phone.RevocationToken, default);

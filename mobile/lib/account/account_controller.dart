@@ -47,13 +47,15 @@ class AccountController extends ChangeNotifier {
       error = switch (code) {
         'invalid_credentials' => 'E-posta veya parola hatalı.',
         'confirmation_invalid' => 'Bağlantı geçersiz, kullanılmış veya süresi dolmuş. Yeni bir ileti isteyin.',
+        'session_inactive' =>
+          '30 gün işlem yapılmadığı için oturumunuz sona erdi.',
         'session_invalid' =>
           'Oturumunuz sona erdi. Lütfen yeniden giriş yapın.',
         'rate_limit' =>
           'Çok fazla deneme yaptınız. Biraz bekleyip tekrar deneyin.',
         _ => 'Bağlantı kurulamadı. Lütfen tekrar deneyin.',
       };
-      if (code == 'session_invalid') {
+      if (code == 'session_invalid' || code == 'session_inactive') {
         _clear();
         await _save();
       }

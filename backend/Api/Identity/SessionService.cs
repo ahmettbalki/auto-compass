@@ -47,29 +47,33 @@ public sealed class SessionService(
         database.DeviceSessions.Where(x => x.Id == id && x.RevokedAt == null &&
             x.AbsoluteExpiresAt > now && x.Account.EmailConfirmed);
 
-    public async Task<SessionTokens?> RotateAsync(string refreshToken, CancellationToken cancellationToken)
+    public async Task<SessionTokens?> RotateAsync(string refreshToken, CancellationToken cancellationToken) =>
+        (await RotateWithReasonAsync(refreshToken, cancellationToken)).Tokens;
+
+    public async Task<(SessionTokens? Tokens, bool Inactive)> RotateWithReasonAsync(
+        string refreshToken, CancellationToken cancellationToken)
     {
-        if (Read(refresh, refreshToken) is not Guid id) return null;
+        if (Read(refresh, refreshToken) is not Guid id) return (null, false);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var session = await database.DeviceSessions
             .FromSqlInterpolated($"SELECT * FROM \"DeviceSessions\" WHERE \"Id\" = {id} FOR UPDATE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        if (session is null || session.RevokedAt != null) return null;
+        if (session is null || session.RevokedAt != null) return (null, false);
         var now = clock.GetUtcNow();
-        if (!CryptographicOperations.FixedTimeEquals(session.RefreshTokenHash,
-                TokenService.CreateRefreshTokenHash(refreshToken)) ||
-            !await Active(id, now).AnyAsync(cancellationToken))
+        var matches = CryptographicOperations.FixedTimeEquals(session.RefreshTokenHash,
+                TokenService.CreateRefreshTokenHash(refreshToken));
+        if (!matches || !await Active(id, now).AnyAsync(cancellationToken))
         {
             await CloseAsync(id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return null;
+            return (null, matches && session.AbsoluteExpiresAt <= now);
         }
         var result = Issue(session);
         await database.DeviceSessions.Where(x => x.Id == id).ExecuteUpdateAsync(update => update
             .SetProperty(x => x.RefreshTokenHash, session.RefreshTokenHash)
             .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return result;
+        return (result, false);
     }
 
     public Task<bool> IsActiveAsync(Guid id, Guid owner, CancellationToken ct) =>

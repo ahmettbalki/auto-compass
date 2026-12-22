@@ -27,6 +27,7 @@ class Memory implements SessionStore {
 class FakeApi implements AccountApi {
   bool offline = false;
   bool expired = false;
+  String? failure;
   final used = <String?>[];
   final calls = <String>[];
   Completer<void>? wait;
@@ -39,6 +40,7 @@ class FakeApi implements AccountApi {
     String? access,
   }) async {
     calls.add(action);
+    if (failure != null) throw AccountFailure(failure!);
     if (action == 'activity') {
       used.add(access);
       if (expired) throw const AccountFailure('session_invalid');
@@ -61,6 +63,18 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  for (final reason in ['session_inactive', 'session_invalid']) {
+    test('restore reports $reason and clears local access', () async {
+      final api = FakeApi()..failure = reason;
+      final memory = Memory()..data = {'refresh': 'old', 'revoke': 'cancel'};
+      final c = AccountController(api, memory);
+      await c.restore();
+      expect(c.error!.contains('30 gün'), reason == 'session_inactive');
+      expect(c.accountId, isNull);
+      expect(memory.data, {'pending': []});
+      c.dispose();
+    });
+  }
   test(
     'expired access retries once and retains the last interaction',
     () async {
