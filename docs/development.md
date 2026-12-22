@@ -1,5 +1,17 @@
 # Araç Karnesi geliştirme ortamı
 
+## Android hesap testi
+
+Tam profil için JDK 21, Android SDK Command-line Tools, platform-tools, emülatör, Android 35 ve 36 platformları, Build Tools 36.0.0, NDK 28.2.13676358 ve CMake 3.22.1 kur. SDK Manager'da API 36 Google Play x86_64 imajını seç. Windows'ta WHPX, Linux'ta KVM erişimi gerekir. SDK standart konumunda değilse ANDROID_HOME değerini ayarla. Windows'ta Git Bash'i PATH üzerinde bulundur.
+
+Depo kökünde `bash scripts/account-emulator --check` ile araçları denetle. Testi tek başına çalıştırmak için önce mobil bağımlılıkları kilit dosyasına göre yükle, sonra `dotnet test backend/AutoCompass.slnx --filter FullyQualifiedName~AccountJourneyTests` çalıştır. İlk indirmeleri test süresinden ayırmak için mobile altında `flutter build apk --debug` çalıştırabilirsin. Koşucu kendi geçici cihazını oluşturur.
+
+## Hesap hizmeti
+
+ConnectionStrings__App ile uygulama veritabanını ayarla. EF geçişlerini ayrı yetkili dağıtım hesabıyla uygula. Tokens__Issuer, Tokens__Audience ve en az 32 rastgele bayttan türetilen Tokens__SigningKey değerini gizli yapılandırmadan sağla. Data Protection anahtarlarını kalıcı, korumalı ve aynı hizmetin tüm örneklerinin erişebileceği bir yerde tut.
+
+HTTPS posta adaptörü VerificationDelivery__Endpoint, VerificationDelivery__BearerToken ve VerificationDelivery__PublicBaseUri bekler. Canlı gönderim için onaylı sağlayıcı, gönderen ve alan adı gerekir. Doğrulama adresinin alan adını Android Gradle özelliği `verificationHost` ile ayarla. Alan adının Digital Asset Links kaydını uygulama imzasıyla eşleştir. Varsayılan `example.invalid` canlı bağlantı açmaz. Flutter'a `--dart-define=API_BASE_URL=https://...` ile hizmet adresini ver. Parola, belirteç, bağlantı veya imzalama anahtarını komut satırına yazma.
+
 ## Otomatik doğrulama
 
 Git Bash veya Linux kabuğunda depo kökünden çalış. global.json için .NET SDK 10.0.405, Flutter 3.50.3 stable (Dart 3.14.3) ve tam profilde Linux konteynerlerini çalıştıran Docker gerekir. İlk koşuda NuGet, pub.dev, Flutter eserleri ve konteyner kayıt deposuna erişim gerekir. Windows'ta Docker Desktop'ı aç, docker info ile Linux motorunu doğrula. DOCKER_HOST değerini elle değiştirmeden Testcontainers'ın yerel bağlantıyı algılamasına izin ver.

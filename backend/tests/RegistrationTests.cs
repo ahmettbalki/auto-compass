@@ -143,7 +143,8 @@ public sealed class RegistrationTests
         }).AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders();
         services.Configure<AutoCompass.Identity.IdentityOptions>(_ => { });
         services.AddSingleton<IVerificationSender>(messages);
-        services.AddSingleton(TimeProvider.System);
+        var clock = new IdentityTestClock();
+        services.AddSingleton<TimeProvider>(clock);
         services.AddScoped<RegistrationService>();
         await using var provider = services.BuildServiceProvider();
         await using (var scope = provider.CreateAsyncScope())
@@ -160,11 +161,19 @@ public sealed class RegistrationTests
         await using (var scope = provider.CreateAsyncScope())
         {
             var registration = scope.ServiceProvider.GetRequiredService<RegistrationService>();
+            clock.Now = clock.Now.AddMinutes(1);
             await registration.ResendAsync("OWNER@example.com", default);
             Assert.Equal(2, messages.Delivered.Count);
             Assert.False(await registration.ConfirmAsync("owner@example.com", messages.Delivered[0].Token, default));
+            clock.Now = clock.Now.AddHours(24).AddMilliseconds(-1);
             Assert.True(await registration.ConfirmAsync("owner@example.com", messages.Delivered[1].Token, default));
             Assert.False(await registration.ConfirmAsync("owner@example.com", messages.Delivered[1].Token, default));
+            await registration.RegisterAsync("boundary@example.com", "a-long-passphrase-value", default);
+            Assert.Equal(3, messages.Delivered.Count);
+            clock.Now = clock.Now.AddHours(24);
+            Assert.False(await registration.ConfirmAsync("boundary@example.com", messages.Delivered[2].Token, default));
+            clock.Now = clock.Now.AddSeconds(1);
+            Assert.False(await registration.ConfirmAsync("boundary@example.com", messages.Delivered[2].Token, default));
         }
     }
 

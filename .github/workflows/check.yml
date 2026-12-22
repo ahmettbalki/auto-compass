@@ -31,6 +31,14 @@ jobs:
         with:
           flutter-version: '3.50.3'
           channel: stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Android test device
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1" "emulator" "system-images;android-36;google_apis_playstore;x86_64"
       - name: Verify API, mobile and PostgreSQL integration
         run: ./scripts/ci check
 

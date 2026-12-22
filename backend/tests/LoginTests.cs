@@ -37,7 +37,8 @@ public sealed class LoginTests
             options.SigningKey = "test-signing-key-long-enough-for-hmac-sha256";
         });
         services.AddSingleton<IVerificationSender, NoopSender>();
-        services.AddSingleton(TimeProvider.System);
+        var clock = new IdentityTestClock();
+        services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<TokenService>();
         services.AddScoped<RegistrationService>();
         services.AddScoped<SessionService>();
@@ -59,8 +60,11 @@ public sealed class LoginTests
         var login = scope.ServiceProvider.GetRequiredService<LoginService>();
         for (var i = 0; i < 4; i++)
             Assert.False((await login.LoginAsync("missing@example.com", "wrong-password", default)).Succeeded);
+        for (var i = 0; i < 4; i++)
+            Assert.False((await login.LoginAsync("login@example.com", "wrong-password", default)).Succeeded);
         var successful = await login.LoginAsync("login@example.com", "a-long-passphrase-value", default);
         Assert.True(successful.Succeeded);
+        Assert.Equal(0, (await context.Users.AsNoTracking().SingleAsync()).FailedLoginCount);
         var sessions = scope.ServiceProvider.GetRequiredService<SessionService>();
         var originalRefresh = successful.Tokens!.RefreshToken;
         var rotated = await sessions.RotateAsync(originalRefresh, default);
@@ -75,6 +79,11 @@ public sealed class LoginTests
         Assert.True(user?.LoginBlockedUntil > DateTimeOffset.UtcNow.AddMinutes(14),
             $"lock not persisted: {user?.LoginBlockedUntil:o}; count: {user?.FailedLoginCount}");
         Assert.False((await login.LoginAsync("login@example.com", "a-long-passphrase-value", default)).Succeeded);
+        Assert.Equal(clock.Now.AddMinutes(15), user!.LoginBlockedUntil);
+        clock.Now = user.LoginBlockedUntil!.Value.AddMilliseconds(-1);
+        Assert.False((await login.LoginAsync("login@example.com", "a-long-passphrase-value", default)).Succeeded);
+        clock.Now = clock.Now.AddMilliseconds(1);
+        Assert.True((await login.LoginAsync("login@example.com", "a-long-passphrase-value", default)).Succeeded);
     }
 
     private sealed class NoopSender : IVerificationSender
