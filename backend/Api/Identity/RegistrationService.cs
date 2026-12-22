@@ -71,8 +71,10 @@ public sealed class RegistrationService(
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         await LockAccountAsync(challenge.AccountId, cancellationToken);
+        if (!await database.Users.AnyAsync(x => x.Id == challenge.AccountId && !x.EmailConfirmed, cancellationToken))
+            return;
         await database.Entry(challenge).ReloadAsync(cancellationToken);
-        if (challenge.SupersededAt != null || challenge.ExpiresAt <= clock.GetUtcNow() ||
+        if (challenge.ConsumedAt != null || challenge.SupersededAt != null || challenge.ExpiresAt <= clock.GetUtcNow() ||
             challenge.NextDeliveryAt > clock.GetUtcNow()) return;
         if (challenge.ProtectedDeliveryPayload is null || challenge.DeliveredAt is not null) return;
         challenge.DeliveryAttempts++;
@@ -123,8 +125,16 @@ public sealed class RegistrationService(
     {
         if (string.IsNullOrWhiteSpace(email)) return;
         var account = await users.FindByEmailAsync(email.Trim());
-        if (account is null || account.EmailConfirmed) return;
-        var challenge = await CreateChallengeAsync(account, cancellationToken);
+        if (account is null) return;
+        EmailChallenge challenge;
+        await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await LockAccountAsync(account.Id, cancellationToken);
+            await database.Entry(account).ReloadAsync(cancellationToken);
+            if (account.EmailConfirmed) return;
+            challenge = await CreateChallengeAsync(account, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
         if (!queueOnly) await DeliverAsync(challenge, account.Email!, cancellationToken);
     }
 
@@ -146,6 +156,11 @@ public sealed class RegistrationService(
         if (challenge is null) return false;
         challenge.ConsumedAt = now;
         account.EmailConfirmed = true;
+        await database.EmailChallenges.Where(x => x.AccountId == account.Id && x.Id != challenge.Id &&
+                x.SupersededAt == null && x.ConsumedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.SupersededAt, now)
+                .SetProperty(x => x.ProtectedDeliveryPayload, (byte[]?)null)
+                .SetProperty(x => x.NextDeliveryAt, (DateTimeOffset?)null), cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;

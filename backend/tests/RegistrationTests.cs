@@ -132,6 +132,18 @@ public sealed class RegistrationTests
         await registration.DispatchPendingAsync(default);
         Assert.NotNull((await context.EmailChallenges.SingleAsync()).DeliveredAt);
         Assert.Equal(2, messages.Delivered.Count);
+
+        // İkinci istek eski hesap durumunu bellekte tutarken doğrulama tamamlanır.
+        await using var other = provider.CreateAsyncScope();
+        var queued = ActivatorUtilities.CreateInstance<RegistrationService>(other.ServiceProvider, true);
+        await queued.ResendAsync("retry@example.com", default);
+        Assert.Equal(2, await context.EmailChallenges.CountAsync());
+        Assert.True(await registration.ConfirmAsync("retry@example.com", messages.Delivered.Last().Token, default));
+        await queued.ResendAsync("retry@example.com", default);
+        await queued.DispatchPendingAsync(default);
+        Assert.Equal(2, messages.Delivered.Count);
+        Assert.Equal(2, await context.EmailChallenges.CountAsync());
+        Assert.False(await context.EmailChallenges.AnyAsync(x => x.ProtectedDeliveryPayload != null));
     }
 
     [Fact]
