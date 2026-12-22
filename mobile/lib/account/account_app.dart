@@ -234,8 +234,9 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
                                       border: OutlineInputBorder(),
                                     ),
                                     validator: (v) =>
-                                        RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                                .hasMatch(v!.trim()) &&
+                                        RegExp(
+                                              r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$',
+                                            ).hasMatch(v!.trim()) &&
                                             v.trim().length <= 256
                                         ? null
                                         : 'Geçerli bir e-posta adresi girin.',

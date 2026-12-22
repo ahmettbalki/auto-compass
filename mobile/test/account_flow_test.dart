@@ -433,7 +433,20 @@ void main() {
       expect(find.text('Geçerli bir e-posta adresi girin.'), findsOneWidget);
       await t.tap(find.widgetWithText(TextButton, 'Hesap oluştur'));
       await t.pumpAndSettle();
-      await t.enterText(fields.first, 'owner@example.com');
+      await t.enterText(fields.last, 'a-long-passphrase-value');
+      for (final address in [
+        'owner@example..com',
+        'owner@.example.com',
+        'owner@example.com.',
+      ]) {
+        await t.enterText(fields.first, address);
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+        expect(find.text('Geçerli bir e-posta adresi girin.'), findsOneWidget);
+        expect(find.text('E-postanızı doğrulayın'), findsNothing);
+        expect(api.calls, isEmpty);
+      }
+      await t.enterText(fields.first, 'first.last@mail.example.com');
       for (final n in [14, 129]) {
         await t.enterText(fields.last, '🚗' * n);
         await t.tap(find.byType(FilledButton));

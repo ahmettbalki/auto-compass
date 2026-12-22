@@ -5,7 +5,7 @@ namespace AutoCompass.Identity;
 
 public static partial class AccountErrors
 {
-    [GeneratedRegex(@"\A[^\s@]+@[^\s@]+\.[^\s@]+\z", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(@"\A[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+\z", RegexOptions.NonBacktracking)]
     private static partial Regex Address();
 
     public static bool ValidEmail([NotNullWhen(true)] string? email) =>

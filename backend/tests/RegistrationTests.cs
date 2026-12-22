@@ -73,6 +73,13 @@ public sealed class RegistrationTests
             Assert.True(elapsed.ElapsedMilliseconds >= 1450, $"Early response after {elapsed.ElapsedMilliseconds} ms");
             return response;
         }
+        foreach (var email in new[] { "owner@example..com", "owner@.example.com", "owner@example.com." })
+        {
+            using var invalid = await client.PostAsJsonAsync("/api/v1/accounts/register",
+                new { email, password = "a-long-passphrase-value" });
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+        Assert.Empty(sender.Delivered);
         using var first = await Accepted("/api/v1/accounts/register",
             new { email = "http@example.com", password = "a-long-passphrase-value" });
         using var repeated = await Accepted("/api/v1/accounts/register",

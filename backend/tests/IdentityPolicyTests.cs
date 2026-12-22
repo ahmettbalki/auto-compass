@@ -4,6 +4,17 @@ using Xunit;
 public sealed class IdentityPolicyTests
 {
     [Theory]
+    [InlineData("owner@example..com", false)]
+    [InlineData("owner@.example.com", false)]
+    [InlineData("owner@example.com.", false)]
+    [InlineData("first.last@mail.example.com", true)]
+    public void EmailRequiresNonemptyDomainLabels(string address, bool valid)
+    {
+        Assert.Equal(valid, AccountErrors.ValidEmail(address));
+        Assert.Equal(valid, AccountErrors.ValidRegistration(address, "a-long-passphrase-value"));
+    }
+
+    [Theory]
     [InlineData(14, false)]
     [InlineData(15, true)]
     [InlineData(128, true)]
