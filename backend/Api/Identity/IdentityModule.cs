@@ -58,6 +58,7 @@ public static class IdentityModule
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
             {
                 options.MapInboundClaims = false;
+                options.IncludeErrorDetails = false;
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = async context =>
@@ -92,6 +93,26 @@ public static class IdentityModule
 
     public static void UseAccounts(this WebApplication app)
     {
+        app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/v1/accounts"), branch =>
+            branch.UseStatusCodePages(async status =>
+            {
+                var context = status.HttpContext;
+                var code = context.Response.StatusCode switch
+                {
+                    401 => "session_invalid",
+                    403 => "forbidden",
+                    404 => "not_found",
+                    405 => "method_not_allowed",
+                    413 => "request_too_large",
+                    415 => "unsupported_media_type",
+                    429 => "rate_limit",
+                    >= 500 => "server_error",
+                    _ => "invalid_request"
+                };
+                await Results.Problem(statusCode: context.Response.StatusCode,
+                    title: "İstek tamamlanamadı.",
+                    extensions: new Dictionary<string, object?> { ["code"] = code }).ExecuteAsync(context);
+            }));
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments("/api/v1/accounts"))
@@ -105,6 +126,15 @@ public static class IdentityModule
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapAccountEndpoints();
-        app.MapFallback(() => Results.NotFound()).AllowAnonymous();
+        app.MapFallback((HttpRequest request) =>
+        {
+            // JSON dışı isteklerde yönlendirici gövde bekleyen uçları eler.
+            if (HttpMethods.IsPost(request.Method) && !request.HasJsonContentType() &&
+                request.Path.StartsWithSegments("/api/v1/accounts", out var path) &&
+                path.Value?.TrimEnd('/').ToLowerInvariant() is
+                    "/register" or "/login" or "/resend-confirmation" or "/confirm-email" or "/logout" or "/refresh")
+                return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return Results.NotFound();
+        }).AllowAnonymous();
     }
 }

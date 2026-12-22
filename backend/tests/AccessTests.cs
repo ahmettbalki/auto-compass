@@ -45,6 +45,24 @@ public sealed class AccessTests
         {
             ServerCertificateCustomValidationCallback = (_, presented, _, _) => cert.Equals(presented)
         }) { BaseAddress = new Uri(app.Urls.Single() + "/api/v1/accounts/") };
+        static async Task Problem(HttpResponseMessage response, int status, string code)
+        {
+            using (response)
+            {
+                Assert.Equal(status, (int)response.StatusCode);
+                Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+                var body = await response.Content.ReadAsStringAsync();
+                Assert.DoesNotContain("private-marker", body);
+                using var json = System.Text.Json.JsonDocument.Parse(body);
+                Assert.Equal(status, json.RootElement.GetProperty("status").GetInt32());
+                Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
+                Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("title").GetString()));
+            }
+        }
+        await Problem(await client.GetAsync("me"), 401, "session_invalid");
+        await Problem(await client.PostAsync("login",
+            new StringContent("{private-marker", System.Text.Encoding.UTF8, "application/json")), 400, "invalid_request");
+        await Problem(await client.PostAsync("login", new StringContent("private-marker")), 415, "unsupported_media_type");
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Readiness.Path)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("me")).StatusCode);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid");
@@ -80,6 +98,7 @@ public sealed class AccessTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         var me = await client.GetFromJsonAsync<Dictionary<string, Guid>>("me");
         Assert.Equal(tokens.AccountId, me!["accountId"]);
+        await Problem(await client.GetAsync("me?accountId=private-marker"), 403, "forbidden");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("me?accountId=" + Guid.NewGuid())).StatusCode);
         client.DefaultRequestHeaders.Authorization = null;
         var second = new { email = "second@example.com", password = "another test phrase" };
@@ -103,6 +122,14 @@ public sealed class AccessTests
         }
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("logout", new { tokens.RevocationToken })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("me")).StatusCode);
+        for (var attempt = 0; attempt <= 40; attempt++)
+        {
+            using var responseLimit = await client.GetAsync("me");
+            if ((int)responseLimit.StatusCode != 429) continue;
+            await Problem(responseLimit, 429, "rate_limit");
+            return;
+        }
+        Assert.Fail("Expected rate limit response");
     }
 
     internal sealed class Mailbox : IVerificationSender
