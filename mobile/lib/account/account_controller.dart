@@ -13,7 +13,8 @@ class AccountController extends ChangeNotifier {
   final _pending = <String>{};
   bool busy = false, _disposed = false, _loaded = false;
   int _epoch = 0;
-  Future<void>? _renewal, _drain;
+  Future<bool>? _renewal;
+  Future<void>? _drain;
   Future<void> _writes = Future.value();
   Timer? _expiry, _retry;
 
@@ -102,9 +103,15 @@ class AccountController extends ChangeNotifier {
   }
 
   bool _restoring = false;
-  Future<void> restore() =>
+  Future<void> restore() async {
+    await _renew();
+  }
+
+  Future<bool> _renew() =>
       _renewal ??= _restore().whenComplete(() => _renewal = null);
-  Future<void> _restore() async {
+
+  Future<bool> _restore() async {
+    var limited = false;
     await _run((epoch) async {
       if (!_loaded) {
         final data = await store.read();
@@ -116,7 +123,13 @@ class AccountController extends ChangeNotifier {
       }
       unawaited(flush());
       if (_refresh == null) return;
-      final data = await api.post('refresh', {'refreshToken': _refresh});
+      final Map<String, dynamic> data;
+      try {
+        data = await api.post('refresh', {'refreshToken': _refresh});
+      } on AccountFailure catch (e) {
+        limited = e.code == 'rate_limit';
+        rethrow;
+      }
       if (epoch != _epoch) return;
       _restoring = true;
       try {
@@ -125,12 +138,13 @@ class AccountController extends ChangeNotifier {
         _restoring = false;
       }
     });
+    return limited;
   }
 
   void _clear() {
     _expiry?.cancel();
     _cooldown?.cancel();
-    _trailing = _again = false;
+    _trailing = _again = _needsRefresh = false;
     accountId = _access = _refresh = _revoke = null;
   }
 
@@ -200,7 +214,16 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void>? _recording;
-  bool _again = false;
+  bool _again = false, _needsRefresh = false;
+
+  Future<bool> _renewForActivity(int epoch) async {
+    final previous = _access;
+    final limited = await _renew();
+    if (epoch != _epoch || _access == null) return false;
+    _needsRefresh = limited;
+    if (limited) throw const AccountFailure('rate_limit');
+    return _access != previous;
+  }
 
   Future<void> activity() {
     if (_access == null || _disposed) return Future.value();
@@ -213,18 +236,22 @@ class AccountController extends ChangeNotifier {
       _again = false;
       final epoch = _epoch;
       try {
-        await _renewal;
+        final pending = _renewal;
+        if (pending != null) {
+          final limited = await pending;
+          if (epoch != _epoch || _access == null) continue;
+          _needsRefresh = limited;
+          if (limited) throw const AccountFailure('rate_limit');
+        } else if (_needsRefresh && !await _renewForActivity(epoch)) {
+          continue;
+        }
         if (epoch != _epoch || _access == null) continue;
         Map<String, dynamic> receipt;
         try {
           receipt = await api.post('activity', {}, access: _access);
         } on AccountFailure catch (e) {
           if (epoch != _epoch || e.code != 'session_invalid') rethrow;
-          final previous = _access;
-          await restore();
-          if (epoch != _epoch || _access == null || _access == previous) {
-            continue;
-          }
+          if (!await _renewForActivity(epoch)) continue;
           receipt = await api.post('activity', {}, access: _access);
         }
         if (epoch != _epoch) continue;

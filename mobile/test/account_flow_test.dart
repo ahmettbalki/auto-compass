@@ -52,7 +52,7 @@ class Memory implements SessionStore {
 
 class FakeApi implements AccountApi {
   bool offline = false;
-  bool expired = false;
+  bool expired = false, refreshLimited = false;
   bool receipts = false;
   String? failure;
   final used = <String?>[];
@@ -70,15 +70,18 @@ class FakeApi implements AccountApi {
     if (failure != null) throw AccountFailure(failure!);
     if (action == 'activity') {
       used.add(access);
+      if (expired) throw const AccountFailure('session_invalid');
       if (receipts) {
         return {
           'recordedAt': '2026-01-01T00:00:00Z',
           'inactiveAt': '2026-01-31T00:00:00Z',
         };
       }
-      if (expired) throw const AccountFailure('session_invalid');
     }
-    if (action == 'refresh') expired = false;
+    if (action == 'refresh') {
+      if (refreshLimited) throw const AccountFailure('rate_limit');
+      expired = false;
+    }
     if (offline) throw const AccountFailure('network');
     if (action == 'logout') expect(body, {'revocationToken': 'cancel'});
     final second = body['email'] == 'second@example.com';
@@ -97,6 +100,41 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  for (final signOut in [false, true]) {
+    testWidgets('401 then refresh 429 without further input, logout=$signOut', (
+      t,
+    ) async {
+      final api = FakeApi()
+        ..expired = true
+        ..receipts = true
+        ..refreshLimited = true;
+      final c = AccountController(api, Memory());
+      await c.submit('login', {});
+      c.interaction();
+      await t.pump();
+      expect(api.calls, ['login', 'activity', 'refresh']);
+      api.refreshLimited = false;
+      if (signOut) await c.logout();
+      await t.pump(const Duration(seconds: 59));
+      expect(api.calls.where((v) => v == 'refresh'), hasLength(1));
+      await t.pump(const Duration(seconds: 1));
+      if (signOut) {
+        expect(api.calls, ['login', 'activity', 'refresh', 'logout']);
+        expect(c.accountId, isNull);
+      } else {
+        expect(api.calls, [
+          'login',
+          'activity',
+          'refresh',
+          'refresh',
+          'activity',
+        ]);
+        expect(api.used, ['access', 'renewed']);
+        expect(c.error, isNull);
+      }
+      c.dispose();
+    });
+  }
   testWidgets(
     'burst keeps trailing activity and retries 429 without rotation',
     (t) async {
