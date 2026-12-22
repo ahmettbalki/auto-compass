@@ -8,6 +8,81 @@ import 'account_flow_test.dart' show Memory, FakeApi;
 
 void main() {
   for (final width in [360.0, 1024.0]) {
+    testWidgets('keyboard only account journey at $width', (t) async {
+      await t.binding.setSurfaceSize(Size(width, 800));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final api = FakeApi();
+      final c = AccountController(api, Memory());
+      await t.pumpWidget(AccountApp(controller: c));
+      await t.pumpAndSettle();
+
+      Future<void> key(LogicalKeyboardKey key) async {
+        await t.sendKeyEvent(key);
+        await t.pumpAndSettle();
+      }
+
+      Future<void> tab() => key(LogicalKeyboardKey.tab);
+      Future<void> enter() => key(LogicalKeyboardKey.enter);
+      void focused(String label) {
+        expect(find.bySemanticsLabel(label), findsWidgets);
+        final text = find.text(label).last;
+        expect(Focus.of(t.element(text)).hasFocus, isTrue, reason: label);
+      }
+
+      void field(int index) {
+        final input = t.widget<EditableText>(
+          find.byType(EditableText).at(index),
+        );
+        expect(input.focusNode.hasPrimaryFocus, isTrue, reason: 'field $index');
+      }
+
+      Future<void> fill() async {
+        await tab();
+        field(0);
+        t.testTextInput.enterText('owner@example.com');
+        await t.pumpAndSettle();
+        await tab();
+        field(1);
+        await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tab();
+        await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        field(0);
+        await tab();
+        field(1);
+        t.testTextInput.enterText('a long test password');
+        await t.pumpAndSettle();
+        await tab();
+      }
+
+      await tab();
+      field(0);
+      await tab();
+      field(1);
+      await tab();
+      focused('Giriş yap');
+      await tab();
+      focused('Hesap oluştur');
+      await enter();
+      await fill();
+      focused('Hesap oluştur');
+      await enter();
+      expect(api.calls, ['register']);
+      await tab();
+      focused('Yeniden gönder');
+      await tab();
+      focused('Girişe dön');
+      await enter();
+      await fill();
+      focused('Giriş yap');
+      await enter();
+      expect(c.accountId, 'owner');
+      await tab();
+      focused('Çıkış yap');
+      await enter();
+      expect(c.accountId, isNull);
+      expect(api.calls.last, 'logout');
+      await t.pumpWidget(const SizedBox());
+    });
     testWidgets('registration errors and resend by keyboard at $width', (
       t,
     ) async {
