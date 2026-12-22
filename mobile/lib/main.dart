@@ -26,12 +26,7 @@ Widget accountApp({AccountApi? api, Uri? link}) {
     api ?? AccountApi(Uri.parse(base)),
     SessionStore(storage),
   );
-  return MaterialApp(
-    debugShowCheckedModeBanner: false,
-    initialRoute: '/',
-    theme: ThemeData(colorSchemeSeed: const Color(0xff075c56)),
-    home: AccountApp(controller: controller, initialLink: link),
-  );
+  return AccountApp(controller: controller, initialLink: link);
 }
 
 Widget developmentApp() {

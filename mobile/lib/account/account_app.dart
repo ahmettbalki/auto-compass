@@ -66,7 +66,8 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
   Future<bool> didPushRouteInformation(
     RouteInformation routeInformation,
   ) async {
-    if (!_link(routeInformation.uri)) return false;
+    if (routeInformation.uri.path != '/account/confirm') return false;
+    if (!_link(routeInformation.uri)) return true;
     setState(() {});
     return true;
   }
@@ -103,7 +104,7 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
         (_form.currentState != null && !_form.currentState!.validate())) {
       return;
     }
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final address = _email.text.trim();
     final ok = await c.submit(action, {
       'email': address,
@@ -135,7 +136,14 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
   );
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    initialRoute: '/',
+    theme: ThemeData(colorSchemeSeed: const Color(0xff075c56)),
+    home: _home(),
+  );
+
+  Widget _home() => AnimatedBuilder(
     animation: c,
     builder: (context, _) {
       final signedIn = c.accountId != null;

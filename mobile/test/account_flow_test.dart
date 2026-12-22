@@ -4,6 +4,7 @@ import 'package:auto_compass/account/account_api.dart';
 import 'package:auto_compass/account/account_app.dart';
 import 'package:auto_compass/account/account_controller.dart';
 import 'package:auto_compass/account/session_store.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -70,7 +71,7 @@ void main() {
     final api = FakeApi();
     final memory = Memory();
     final c = AccountController(api, memory);
-    await t.pumpWidget(MaterialApp(home: AccountApp(controller: c)));
+    await t.pumpWidget(AccountApp(controller: c));
     await t.pumpAndSettle();
     await c.submit('login', {'email': 'owner@example.com'});
     await t.pumpAndSettle();
@@ -191,13 +192,76 @@ void main() {
   );
 
   for (final size in [const Size(360, 700), const Size(900, 1100)]) {
+    testWidgets('warm link, send errors and duplicate taps on ${size.width}', (
+      t,
+    ) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = size;
+      addTearDown(t.view.reset);
+      final api = FakeApi();
+      final c = AccountController(api, Memory());
+      await t.pumpWidget(AccountApp(controller: c));
+      await t.pumpAndSettle();
+
+      Future<void> retry(String label, String action) async {
+        final button = find.text(label).last;
+        api.offline = true;
+        await t.tap(button);
+        await t.pumpAndSettle();
+        expect(find.textContaining('Bağlantı kurulamadı'), findsOneWidget);
+        api.offline = false;
+        final count = api.calls.length;
+        api.wait = Completer<void>();
+        await t.tap(button);
+        await t.pump();
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        await t.tap(button);
+        expect(api.calls.skip(count), [action]);
+        api.wait!.complete();
+        await t.pumpAndSettle();
+        expect(find.textContaining('Bağlantı kurulamadı'), findsNothing);
+      }
+
+      Future<void> link() async {
+        await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.navigation.name,
+          SystemChannels.navigation.codec.encodeMethodCall(
+            const MethodCall('pushRouteInformation', {
+              'location': 'https://example.invalid/account/confirm#email=owner%40example.com&token=test',
+            }),
+          ),
+          (_) {},
+        );
+        await t.pumpAndSettle();
+        expect(find.text('E-postayı doğrula'), findsOneWidget);
+      }
+
+      await link();
+      expect(api.calls, isEmpty);
+      api.failure = 'confirmation_invalid';
+      await t.tap(find.text('E-postayı doğrula'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Bağlantı geçersiz'), findsOneWidget);
+      api.failure = null;
+      await retry('Yeniden gönder', 'resend-confirmation');
+      await link();
+      await retry('E-postayı doğrula', 'confirm-email');
+      await t.enterText(find.byType(TextFormField).first, 'owner@example.com');
+      await t.enterText(
+        find.byType(TextFormField).last,
+        'a long test password',
+      );
+      await retry('Giriş yap', 'login');
+      expect(find.text('Hoş geldiniz'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
     testWidgets('registration, errors and retry on ${size.width}', (t) async {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = size;
       addTearDown(t.view.reset);
       final api = FakeApi();
       final c = AccountController(api, Memory());
-      await t.pumpWidget(MaterialApp(home: AccountApp(controller: c)));
+      await t.pumpWidget(AccountApp(controller: c));
       await t.pumpAndSettle();
       final fields = find.byType(TextFormField);
       expect(fields, findsNWidgets(2));
