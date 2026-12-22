@@ -14,7 +14,7 @@ public sealed class SessionService(
 
     private static Guid? Read(IDataProtector protector, string value)
     {
-        if (string.IsNullOrEmpty(value) || value.Length > 2048) return null;
+        if (!AccountErrors.ValidSessionToken(value)) return null;
         try { return Guid.TryParse(protector.Unprotect(value), out var id) ? id : null; }
         catch (CryptographicException) { return null; }
     }

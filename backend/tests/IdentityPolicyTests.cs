@@ -17,6 +17,20 @@ public sealed class IdentityPolicyTests
     }
 
     [Fact]
+    public void LimitsApplyBeforeLookupOrHashing()
+    {
+        Assert.True(AccountErrors.ValidPassword("x"));
+        Assert.False(AccountErrors.ValidPassword(new string('a', 129)));
+        Assert.False(AccountErrors.ValidPassword(string.Concat(Enumerable.Repeat("🚗", 129))));
+        Assert.False(AccountErrors.ValidEmail(new string(' ', 256) + "a@b.com"));
+        Assert.True(AccountErrors.ValidChallenge(new string('_', 43)));
+        Assert.False(AccountErrors.ValidChallenge(new string('a', 44)));
+        Assert.False(AccountErrors.ValidChallenge(new string('!', 43)));
+        Assert.True(AccountErrors.ValidSessionToken(new string('a', 2048)));
+        Assert.False(AccountErrors.ValidSessionToken(new string('a', 2049)));
+    }
+
+    [Fact]
     public void DeviceInactivityLimitIsThirtyDays() =>
         Assert.Equal(TimeSpan.FromDays(30), new IdentityOptions().InactivityLimit);
 }

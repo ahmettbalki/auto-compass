@@ -13,7 +13,7 @@ public sealed class LoginService(
 {
     public async Task<LoginResult> LoginAsync(string? email, string? password, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+        if (!AccountErrors.ValidEmail(email) || !AccountErrors.ValidPassword(password))
             return LoginResult.Invalid;
         var account = await users.FindByEmailAsync(email.Trim());
         if (account is null || !account.EmailConfirmed)

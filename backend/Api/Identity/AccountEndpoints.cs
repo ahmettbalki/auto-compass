@@ -30,6 +30,7 @@ public static class AccountEndpoints
             RegistrationService service,
             CancellationToken cancellationToken) =>
         {
+            if (!AccountErrors.ValidEmail(request.Email)) return AccountErrors.InvalidInput();
             return await AcceptAsync(() => service.ResendAsync(request.Email, cancellationToken), cancellationToken);
         }).AllowAnonymous();
         group.MapPost("/login", async (
@@ -49,6 +50,7 @@ public static class AccountEndpoints
             SessionService service,
             CancellationToken cancellationToken) =>
         {
+            if (!AccountErrors.ValidSessionToken(request.RefreshToken)) return AccountErrors.InvalidInput();
             var (tokens, inactive) = await service.RotateWithReasonAsync(request.RefreshToken ?? "", cancellationToken);
             return tokens is null ? Results.Problem(statusCode: StatusCodes.Status401Unauthorized,
                 title: "Oturum geçersiz veya süresi dolmuş.",
@@ -60,6 +62,7 @@ public static class AccountEndpoints
             SessionService service,
             CancellationToken cancellationToken) =>
         {
+            if (!AccountErrors.ValidSessionToken(request.RevocationToken)) return AccountErrors.InvalidInput();
             await service.RevokeAsync(request.RevocationToken ?? "", cancellationToken);
             return Results.NoContent();
         }).AllowAnonymous();

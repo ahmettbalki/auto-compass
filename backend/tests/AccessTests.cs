@@ -51,6 +51,17 @@ public sealed class AccessTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("me")).StatusCode);
         client.DefaultRequestHeaders.Authorization = null;
         var login = new { email = "owner@example.com", password = "long test phrase" };
+        var oversized = new string('a', 2049);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("resend-confirmation",
+            new { email = oversized + "@example.com" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("confirm-email",
+            new { login.email, token = oversized })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("login",
+            new { login.email, password = oversized })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("refresh",
+            new { refreshToken = oversized })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("logout",
+            new { revocationToken = oversized })).StatusCode);
         var registrations = await Task.WhenAll(client.PostAsJsonAsync("register", login),
             client.PostAsJsonAsync("register", new { email = login.email.ToUpperInvariant(), login.password }));
         Assert.All(registrations, r => Assert.Equal(HttpStatusCode.Accepted, r.StatusCode));

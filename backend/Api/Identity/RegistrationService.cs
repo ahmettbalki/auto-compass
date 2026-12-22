@@ -123,7 +123,7 @@ public sealed class RegistrationService(
 
     public async Task ResendAsync(string? email, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email)) return;
+        if (!AccountErrors.ValidEmail(email)) return;
         var account = await users.FindByEmailAsync(email.Trim());
         if (account is null) return;
         EmailChallenge challenge;
@@ -140,7 +140,7 @@ public sealed class RegistrationService(
 
     public async Task<bool> ConfirmAsync(string? email, string? token, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token)) return false;
+        if (!AccountErrors.ValidEmail(email) || !AccountErrors.ValidChallenge(token)) return false;
         var account = await users.FindByEmailAsync(email.Trim());
         if (account is null || account.EmailConfirmed) return false;
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
