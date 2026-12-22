@@ -28,7 +28,7 @@ public static class Readiness
                 await using var command = new NpgsqlCommand(Query, connection);
                 return await command.ExecuteScalarAsync(token);
             }, cancellation);
-        });
+        }).AllowAnonymous();
     }
 
     public static async Task<IResult> CheckAsync(

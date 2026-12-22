@@ -1,0 +1,199 @@
+using AutoCompass.Identity;
+using AutoCompass.Identity.Mail;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using AutoCompass;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+[Trait("Category", "Integration")]
+public sealed class RegistrationTests
+{
+    [Fact]
+    public async Task HttpsEndpointsKeepRegistrationGenericAndConfirmOnlyDeliveredChallenge()
+    {
+        await using var database = new PostgreSqlBuilder("postgres:18")
+            .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))
+            .Build();
+        await database.StartAsync();
+        using var certificate = CreateCertificate();
+        var sender = new CapturingSender();
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(database.GetConnectionString()));
+        builder.Services.AddDataProtection();
+        builder.Services.AddIdentityCore<Account>(options =>
+        {
+            options.User.RequireUniqueEmail = true;
+            options.Password.RequiredLength = 15;
+            options.Password.RequireDigit = false;
+            options.Password.RequireLowercase = false;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireNonAlphanumeric = false;
+        }).AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders();
+        builder.Services.Configure<AutoCompass.Identity.IdentityOptions>(_ => { });
+        builder.Services.AddSingleton<IVerificationSender>(sender);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddScoped<RegistrationService>();
+        builder.Services.AddScoped<LoginService>();
+        builder.Services.AddScoped<SessionService>();
+        builder.Services.AddSingleton<TokenService>();
+        builder.Services.Configure<AutoCompass.Identity.TokenOptions>(options =>
+        {
+            options.Issuer = "registration-tests";
+            options.Audience = "registration-tests";
+            options.SigningKey = "registration-tests-signing-key-long-enough";
+        });
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+        await using var app = builder.Build();
+        await using (var migrationScope = app.Services.CreateAsyncScope())
+            await migrationScope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
+        app.MapAccountEndpoints();
+        await app.StartAsync();
+        using var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, presented, _, _) => certificate.Equals(presented)
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri(app.Urls.Single()) };
+        using var first = await client.PostAsJsonAsync("/api/v1/accounts/register",
+            new { email = "http@example.com", password = "a-long-passphrase-value" });
+        using var repeated = await client.PostAsJsonAsync("/api/v1/accounts/register",
+            new { email = "http@example.com", password = "a-long-passphrase-value" });
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal(first.StatusCode, repeated.StatusCode);
+        Assert.Single(sender.Delivered);
+        using var confirmed = await client.PostAsJsonAsync("/api/v1/accounts/confirm-email",
+            new { email = sender.Delivered[0].Email, token = sender.Delivered[0].Token });
+        Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+    }
+
+    [Fact]
+    public async Task FailedDeliveryRemainsEncryptedAndIsRetried()
+    {
+        await using var database = new PostgreSqlBuilder("postgres:18")
+            .WithPassword(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)))
+            .Build();
+        await database.StartAsync();
+        var messages = new CapturingSender { FailNext = true };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(database.GetConnectionString()));
+        services.AddIdentityCore<Account>(options =>
+        {
+            options.User.RequireUniqueEmail = true;
+            options.Password.RequiredLength = 15;
+            options.Password.RequireDigit = false;
+            options.Password.RequireLowercase = false;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireNonAlphanumeric = false;
+        }).AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders();
+        services.Configure<AutoCompass.Identity.IdentityOptions>(_ => { });
+        services.AddSingleton<IVerificationSender>(messages);
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<RegistrationService>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await context.Database.MigrateAsync();
+        var registration = scope.ServiceProvider.GetRequiredService<RegistrationService>();
+        await registration.RegisterAsync("retry@example.com", "a-long-passphrase-value", default);
+        var challenge = await context.EmailChallenges.SingleAsync();
+        Assert.Null(challenge.DeliveredAt);
+        Assert.NotNull(challenge.ProtectedDeliveryPayload);
+        Assert.DoesNotContain(messages.Delivered.Single().Token,
+            System.Text.Encoding.UTF8.GetString(challenge.ProtectedDeliveryPayload!));
+        challenge.NextDeliveryAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await context.SaveChangesAsync();
+        await registration.DispatchPendingAsync(default);
+        Assert.NotNull((await context.EmailChallenges.SingleAsync()).DeliveredAt);
+        Assert.Equal(2, messages.Delivered.Count);
+    }
+
+    [Fact]
+    public async Task ConfirmationIsSingleUseAndResendInvalidatesPreviousToken()
+    {
+        await using var database = new PostgreSqlBuilder("postgres:18")
+            .WithPassword(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)))
+            .Build();
+        await database.StartAsync();
+
+        var messages = new CapturingSender();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(database.GetConnectionString()));
+        services.AddIdentityCore<Account>(options =>
+        {
+            options.User.RequireUniqueEmail = true;
+            options.Password.RequiredLength = 15;
+            options.Password.RequireDigit = false;
+            options.Password.RequireLowercase = false;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireNonAlphanumeric = false;
+        }).AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders();
+        services.Configure<AutoCompass.Identity.IdentityOptions>(_ => { });
+        services.AddSingleton<IVerificationSender>(messages);
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<RegistrationService>();
+        await using var provider = services.BuildServiceProvider();
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            await context.Database.MigrateAsync();
+            var registration = scope.ServiceProvider.GetRequiredService<RegistrationService>();
+            await registration.RegisterAsync("Owner@example.com", "a-long-passphrase-value", default);
+            Assert.Single(messages.Delivered);
+            Assert.False((await scope.ServiceProvider.GetRequiredService<UserManager<Account>>()
+                .FindByEmailAsync("owner@example.com"))!.EmailConfirmed);
+        }
+
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var registration = scope.ServiceProvider.GetRequiredService<RegistrationService>();
+            await registration.ResendAsync("OWNER@example.com", default);
+            Assert.Equal(2, messages.Delivered.Count);
+            Assert.False(await registration.ConfirmAsync("owner@example.com", messages.Delivered[0].Token, default));
+            Assert.True(await registration.ConfirmAsync("owner@example.com", messages.Delivered[1].Token, default));
+            Assert.False(await registration.ConfirmAsync("owner@example.com", messages.Delivered[1].Token, default));
+        }
+    }
+
+    private sealed class CapturingSender : IVerificationSender
+    {
+        public List<(string Email, string Token)> Delivered { get; } = [];
+        public bool FailNext { get; set; }
+        public Task SendAsync(string email, string token, CancellationToken cancellationToken)
+        {
+            Delivered.Add((email, token));
+            if (FailNext)
+            {
+                FailNext = false;
+                throw new HttpRequestException("mail unavailable");
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    private static X509Certificate2 CreateCertificate()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        names.AddDnsName("localhost");
+        request.CertificateExtensions.Add(names.Build());
+        using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+        return X509CertificateLoader.LoadPkcs12(issued.Export(X509ContentType.Pkcs12), (string?)null,
+            OperatingSystem.IsWindows() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet);
+    }
+}
