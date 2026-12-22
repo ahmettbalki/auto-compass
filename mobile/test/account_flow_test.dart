@@ -5,8 +5,33 @@ import 'package:auto_compass/account/account_app.dart';
 import 'package:auto_compass/account/account_controller.dart';
 import 'package:auto_compass/account/session_store.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class FaultStorage implements FlutterSecureStorage {
+  final values = <String, String>{};
+  bool fail = false;
+  int failures = 0;
+  @override
+  dynamic noSuchMethod(Invocation call) {
+    final key = call.namedArguments[#key] as String;
+    if (call.memberName == #read) return Future<String?>.value(values[key]);
+    if (call.memberName == #delete) {
+      values.remove(key);
+      return Future<void>.value();
+    }
+    if (call.memberName == #write) {
+      if (fail) {
+        failures++;
+        return Future<void>.error(StateError('write'));
+      }
+      values[key] = call.namedArguments[#value] as String;
+      return Future<void>.value();
+    }
+    return super.noSuchMethod(call);
+  }
+}
 
 class Memory implements SessionStore {
   bool failWrite = false;
@@ -65,6 +90,31 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  test(
+    'two failed writes preserve revocation across offline restart',
+    () async {
+      final storage = FaultStorage();
+      final api = FakeApi();
+      final c = AccountController(api, SessionStore(storage));
+      expect(await c.submit('login', {}), isTrue);
+      storage.fail = true;
+      api.offline = true;
+      await c.logout();
+      c.dispose();
+      expect(storage.failures, 2);
+      expect(storage.values.containsKey(SessionStore.key), isFalse);
+      expect(storage.values.values.single, '["cancel"]');
+      storage.fail = false;
+      api.offline = false;
+      final reopened = AccountController(api, SessionStore(storage));
+      await reopened.restore();
+      await reopened.flush();
+      expect(api.calls, ['login', 'logout', 'logout']);
+      expect(reopened.accountId, isNull);
+      expect(await SessionStore(storage).read(), {'pending': []});
+      reopened.dispose();
+    },
+  );
   testWidgets('late owner refresh and back cannot replace second account', (
     t,
   ) async {
