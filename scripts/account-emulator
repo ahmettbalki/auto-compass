@@ -32,6 +32,14 @@ printf 'no\n' | "$avd" create avd -n "$ACCOUNT_AVD" -k "$image" -d pixel_4
 port=$((5560+2*(RANDOM%40)))
 serial=emulator-$port
 device() { "$adb" -s "$serial" "$@"; }
+probe() {
+  # Only bound read-only observations. Test actions retain the outer xUnit budget.
+  if [[ $OSTYPE == linux* ]]; then
+    timeout -k 2s 8s "$adb" -s "$serial" "$@" 2>/dev/null
+  else
+    device "$@" 2>/dev/null
+  fi
+}
 owns() { device emu avd name 2>/dev/null | tr -d '\r' | grep -Fxq "$ACCOUNT_AVD"; }
 cleanup() {
   set +e
@@ -53,7 +61,9 @@ export ACCOUNT_SERIAL="$serial"
 cat > "$driver" <<'DART'
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter_driver/flutter_driver.dart' show DriverError;
 import 'package:integration_test/integration_test_driver.dart';
+import 'package:vm_service/vm_service.dart' show RPCError;
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -75,6 +85,22 @@ Future<void> main() async {
     });
   } catch (error, stack) {
     print('AC_DRIVER_ERROR ${error.runtimeType}');
+    final cause = error is DriverError ? error.originalError : error;
+    if (cause != null) print('AC_CAUSE ${cause.runtimeType}');
+    if (cause is RPCError) print('AC_RPC ${cause.code}');
+    // Keep messages, call parameters and the raw device logs out of CI.
+    for (final name in ['system_server', 'com.example.auto_compass']) {
+      try {
+        final status = await Process.run(adb, [
+          '-s', env['ACCOUNT_SERIAL']!, 'shell', 'pidof', name,
+        ]).timeout(const Duration(seconds: 4));
+        final state = status.exitCode == 0 ? 'running' :
+            status.exitCode == 1 && status.stderr.toString().isEmpty ? 'absent' : 'unknown';
+        print('AC_PROCESS $name $state');
+      } catch (_) {
+        print('AC_PROCESS $name unknown');
+      }
+    }
     for (final match in RegExp(r'(vmservice_driver|integration_test_driver|flutter_driver|websocket_impl|dds|socket_patch)\.dart:\d+').allMatches(stack.toString()).take(5)) {
       print('AC_FRAME ${match[0]}');
     }
@@ -83,18 +109,42 @@ Future<void> main() async {
 }
 DART
 echo "stage: build and boot"
-flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
-  --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false &
+(
+  if flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
+    --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false; then
+    echo "stage: APK built"
+  else
+    rc=$?
+    echo "stage: APK failed"
+    exit "$rc"
+  fi
+) &
 build_pid=$!
 "$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 2048 -cores 2 -timezone Europe/Istanbul >/dev/null 2>&1 &
 pid=$!
 echo "stage: wait for device"
 # adbd can reconnect while Android starts. A shell spanning the boot can exit 255.
 # Only observe readiness until the outer xUnit deadline. Never retry a test action.
+last_wait=
+waiting() {
+  if [[ $last_wait != "$1" ]]; then
+    echo "stage: waiting for $1"
+    last_wait=$1
+  fi
+  return 1
+}
 android_ready() {
-  [[ $(device shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] &&
-    [[ $(device shell am get-started-user-state 0 2>/dev/null | tr -d '\r') == RUNNING_UNLOCKED ]] &&
-    device shell pm path android 2>/dev/null | grep -q '^package:'
+  if [[ $(probe get-state | tr -d '\r') != device ]]; then
+    waiting adb
+  elif [[ $(probe shell getprop sys.boot_completed | tr -d '\r') != 1 ]]; then
+    waiting boot
+  elif [[ $(probe shell am get-started-user-state 0 | tr -d '\r') != RUNNING_UNLOCKED ]]; then
+    waiting unlock
+  elif ! probe shell pm path android | grep -q '^package:'; then
+    waiting packages
+  else
+    return 0
+  fi
 }
 while kill -0 "$pid" 2>/dev/null; do
   if android_ready; then
@@ -102,7 +152,10 @@ while kill -0 "$pid" 2>/dev/null; do
   fi
   sleep 2
 done
-kill -0 "$pid"
+if ! kill -0 "$pid" 2>/dev/null; then
+  echo "stage: emulator exited"
+  exit 1
+fi
 echo "stage: verify device"
 owns
 android_ready
@@ -120,6 +173,9 @@ flutter drive --no-pub --debug -d "$serial" --target=integration_test/account_te
   awk '/AC_STEP (launch|register|mail|verify|confirm|second|logout)/ {if (match($0,/AC_STEP (launch|register|mail|verify|confirm|second|logout)/)) print "stage: " substr($0,RSTART+8,RLENGTH-8)}
        /AC_CONFIG_READY/ {print "stage: config ready"}
        /^AC_DRIVER_ERROR [A-Za-z_]+[[:space:]]*$/ {print "stage: driver error " $2}
+       /^AC_CAUSE [A-Za-z_]+[[:space:]]*$/ {print "stage: cause " $2}
+       /^AC_RPC -?[0-9]+[[:space:]]*$/ {print "stage: rpc " $2}
+       /^AC_PROCESS (system_server|com\.example\.auto_compass) (running|absent|unknown)[[:space:]]*$/ {print "stage: " $2 " " $3}
        /^AC_FRAME [a-z_]+\.dart:[0-9]+[[:space:]]*$/ {print "stage: " $2}
        /Isolate found with number/ {print "stage: isolate found"}
        /is runnable/ {print "stage: runnable"}
