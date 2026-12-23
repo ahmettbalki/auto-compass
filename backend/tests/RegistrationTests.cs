@@ -33,6 +33,7 @@ public sealed class RegistrationTests
         builder.Services.AddDataProtection();
         builder.Services.AddIdentityCore<Account>(options =>
         {
+            options.User.AllowedUserNameCharacters = "";
             options.User.RequireUniqueEmail = true;
             options.Password.RequiredLength = 15;
             options.Password.RequireDigit = false;
@@ -73,8 +74,13 @@ public sealed class RegistrationTests
             Assert.True(elapsed.ElapsedMilliseconds >= 1450, $"Early response after {elapsed.ElapsedMilliseconds} ms");
             return response;
         }
+        var domain = new string('d', 63) + "." + new string('b', 63) + "." + new string('c', 61);
         foreach (var email in new[]
         {
+            new string('a', 65) + "@example.com",
+            new string('ü', 32) + "a@example.com",
+            new string('a', 64) + "@" + domain + "a",
+            new string('ü', 32) + "@" + domain + "a",
             "owner@example.com/path",
             "owner@exam/ple.com",
             "owner@example,com.test",
@@ -143,6 +149,26 @@ public sealed class RegistrationTests
         await service.DispatchPendingAsync(default);
         Assert.Equal(4, sender.Delivered.Count);
         Assert.Equal("pending@example.com", sender.Delivered.Last().Email);
+        foreach (var local in new[] { new string('a', 64), new string('ü', 32) })
+        {
+            var email = $"{local}@{domain}";
+            using var boundary = await Accepted("/api/v1/accounts/register",
+                new { email, password = "a-long-passphrase-value" });
+            Assert.Equal(email, sender.Delivered.Last().Email);
+        }
+
+        var legacyEmail = new string('a', 65) + "@example.com";
+        const string legacyPassword = "a-long-passphrase-value";
+        var users = worker.ServiceProvider.GetRequiredService<UserManager<Account>>();
+        var legacy = new Account
+        {
+            Id = Guid.CreateVersion7(), Email = legacyEmail, UserName = legacyEmail,
+            EmailConfirmed = true, CreatedAt = DateTimeOffset.UtcNow
+        };
+        Assert.True((await users.CreateAsync(legacy, legacyPassword)).Succeeded);
+        using var login = await client.PostAsJsonAsync("/api/v1/accounts/login",
+            new { email = legacyEmail, password = legacyPassword });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     [Fact]

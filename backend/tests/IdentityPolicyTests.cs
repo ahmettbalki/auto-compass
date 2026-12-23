@@ -3,6 +3,22 @@ using Xunit;
 
 public sealed class IdentityPolicyTests
 {
+    [Fact]
+    public void RegistrationLimitsUtf8BytesWithoutBlockingExistingAccounts()
+    {
+        var domain = new string('d', 63) + "." + new string('b', 63) + "." + new string('c', 61);
+        foreach (var local in new[] { new string('a', 64), new string('ü', 32) })
+        {
+            const string password = "a-long-passphrase-value";
+            Assert.True(AccountErrors.ValidRegistration($" {local}@{domain} ", password));
+            foreach (var email in new[] { $"{local}a@example.com", $"{local}@{domain}a" })
+            {
+                Assert.False(AccountErrors.ValidRegistration(email, password));
+                Assert.True(AccountErrors.ValidEmail(email));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("owner@example..com", false)]
     [InlineData("owner@.example.com", false)]

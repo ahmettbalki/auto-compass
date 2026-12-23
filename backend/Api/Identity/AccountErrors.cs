@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AutoCompass.Identity;
@@ -31,8 +32,13 @@ public static partial class AccountErrors
     public static bool ValidSessionToken([NotNullWhen(true)] string? value) =>
         value is { Length: > 0 and <= 2048 };
 
-    public static bool ValidRegistration(string? email, string? password) =>
-        ValidEmail(email) && ValidPassword(password, 15);
+    public static bool ValidRegistration(string? email, string? password)
+    {
+        if (!ValidEmail(email) || !ValidPassword(password, 15)) return false;
+        var address = email.AsSpan().Trim();
+        return Encoding.UTF8.GetByteCount(address[..address.IndexOf('@')]) <= 64 &&
+            Encoding.UTF8.GetByteCount(address) <= 254;
+    }
 
     public static IResult InvalidInput() => Results.Problem(statusCode: 400,
         title: "İstek geçersiz.",

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,11 +25,14 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
     unicode: true,
   );
 
-  static String? _validateEmail(String? value) {
+  String? _validateEmail(String? value) {
     final address = (value ?? '').trim();
     if (address.length > 256 ||
         !_address.hasMatch(address) ||
-        address.split('@').last.split('.').any((label) => label.length > 63)) {
+        address.split('@').last.split('.').any((label) => label.length > 63) ||
+        (page == _Page.register &&
+            (utf8.encode(address.split('@').first).length > 64 ||
+                utf8.encode(address).length > 254))) {
       return 'Geçerli bir e-posta adresi girin.';
     }
     return null;

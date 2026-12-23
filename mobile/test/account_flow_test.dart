@@ -104,6 +104,37 @@ class FakeApi implements AccountApi {
 }
 
 void main() {
+  testWidgets('UTF-8 limits apply only to registration', (t) async {
+    final domain = '${'d' * 63}.${'b' * 63}.${'c' * 61}';
+    for (final local in ['a' * 64, 'ü' * 32]) {
+      final api = FakeApi()..offline = true;
+      await t.pumpWidget(
+        AccountApp(controller: AccountController(api, Memory())),
+      );
+      await t.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      Future<void> submit(String address) async {
+        await t.enterText(fields.first, address);
+        await t.enterText(fields.last, 'a-long-passphrase-value');
+        await t.tap(find.byType(FilledButton));
+        await t.pumpAndSettle();
+      }
+
+      await submit('${local}a@example.com');
+      expect(api.calls, ['login']);
+      await t.tap(find.widgetWithText(TextButton, 'Hesap oluştur'));
+      await t.pumpAndSettle();
+      for (final invalid in ['${local}a@example.com', '$local@${domain}a']) {
+        await submit(invalid);
+        expect(find.text('Geçerli bir e-posta adresi girin.'), findsOneWidget);
+        expect(api.calls, ['login']);
+      }
+      await submit(' $local@$domain ');
+      expect(api.calls, ['login', 'register']);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   for (final overdue in [false, true]) {
     testWidgets(
       'server deadline closes welcome after delayed receipt, overdue=$overdue',
