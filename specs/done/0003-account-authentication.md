@@ -1,6 +1,6 @@
 # Spec 0003 — Kullanıcı hesabı ve kimlik doğrulama
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0003-plan.md`
 - Self-critique: done
@@ -35,23 +35,23 @@ Araç sahibi e-posta ve parolayla hesap açıp e-posta adresini doğrulayabilmel
 
 ## Acceptance criteria
 
-- [ ] AC-1 — Oturumsuz açılışta boş giriş formu görünür. Kayıt ekranına gidilip geri dönülebilir. Boş alanlar ve geçersiz e-posta açıklanır. Kayıtta 14 ve 129 karakterlik parolalar reddedilir, diğer alanlar geçerliyse 15 ve 128 karakterlik parolalar kabul edilir.
-- [ ] AC-2 — Geçerli kayıt doğrulama bekler. Doğrulama öncesinde korumalı erişim reddedilir. Aynı adresle harf büyüklüğü değiştirilerek yapılan kayıt ikinci hesap oluşturmaz ve yanıt adresin kayıtlı olduğunu açıklamaz.
-- [ ] AC-3 — Geçerli bağlantının 24 saat dolmadan ilk kullanımı hesabı etkinleştirir ve kullanıcı girişe döner. Tam 24 saatte ve sonrasında, tekrar kullanımda veya yeni ileti gönderildikten sonra eski bağlantıyla doğrulama yapılamaz. Hata açıklanır ve yeniden gönderim sunulur.
-- [ ] AC-4 — Yanlış parola ve bilinmeyen adres aynı giriş hatasını verir. Dört hatadan sonra doğru giriş başarılı olur ve sayaç sıfırlanır. Art arda beş hatadan sonra doğru giriş de 15 dakika dolmadan reddedilir. Süre dolduğunda doğru giriş başarılı olur.
-- [ ] AC-5 — Doğrulanmış kullanıcı telefon ve tablette aynı anda oturum açabilir. Her iki cihazda da girişte ve geçerli oturumla yeniden açılışta karşılama ekranı görünür. Üretim sürümünde bağlantı denetimine erişilemez.
-- [ ] AC-6 — Karşılama ekranından çıkınca yalnızca o cihaz girişe döner. Geri gezinme ve yeniden açma önceki bilgileri göstermez. Çevrimdışı çıkış da yerel erişimi hemen keser. Bağlantı döndüğünde eski oturumla erişim reddedilir. Diğer cihazın oturumu açık kalır.
-- [ ] AC-7 — Son kullanıcı etkinliğinden 30 gün dolmadan oturum sürer. Tam 30 günde ve sonrasında korumalı erişim kesilir, nedeni gösterilir ve yeniden giriş gerekir. Arka plan işlemleri ve diğer cihazdaki etkinlik süreyi uzatmaz.
-- [ ] AC-8 — Oturumsuz istek ve başka hesaba ait bilgiye erişim reddedilir. A hesabından B hesabına geçişte A’nın bilgileri gösterilmez. B yalnızca kendi hesap bilgilerini görebilir.
-- [ ] AC-9 — Kayıt, doğrulama iletisini yeniden isteme ve giriş sırasında bekleme durumu görünür. Art arda dokunma ikinci istek oluşturmaz. Ağ hatası açıklanır ve bağlantı döndüğünde yeniden deneme başarılı olur.
-- [ ] AC-10 — Telefon ve tablette tüm hesap ekranlarında klavyeyle akış tamamlanabilir. Ekran okuyucu alanları ve eylemleri adlandırır. Hatalar metinle açıklanır ve normal metin kontrastı en az 4,5:1 olur.
+- [x] AC-1 — Oturumsuz açılışta boş giriş formu görünür. Kayıt ekranına gidilip geri dönülebilir. Boş alanlar ve geçersiz e-posta açıklanır. Kayıtta 14 ve 129 karakterlik parolalar reddedilir, diğer alanlar geçerliyse 15 ve 128 karakterlik parolalar kabul edilir.
+- [x] AC-2 — Geçerli kayıt doğrulama bekler. Doğrulama öncesinde korumalı erişim reddedilir. Aynı adresle harf büyüklüğü değiştirilerek yapılan kayıt ikinci hesap oluşturmaz ve yanıt adresin kayıtlı olduğunu açıklamaz.
+- [x] AC-3 — Geçerli bağlantının 24 saat dolmadan ilk kullanımı hesabı etkinleştirir ve kullanıcı girişe döner. Tam 24 saatte ve sonrasında, tekrar kullanımda veya yeni ileti gönderildikten sonra eski bağlantıyla doğrulama yapılamaz. Hata açıklanır ve yeniden gönderim sunulur.
+- [x] AC-4 — Yanlış parola ve bilinmeyen adres aynı giriş hatasını verir. Dört hatadan sonra doğru giriş başarılı olur ve sayaç sıfırlanır. Art arda beş hatadan sonra doğru giriş de 15 dakika dolmadan reddedilir. Süre dolduğunda doğru giriş başarılı olur.
+- [x] AC-5 — Doğrulanmış kullanıcı telefon ve tablette aynı anda oturum açabilir. Her iki cihazda da girişte ve geçerli oturumla yeniden açılışta karşılama ekranı görünür. Üretim sürümünde bağlantı denetimine erişilemez.
+- [x] AC-6 — Karşılama ekranından çıkınca yalnızca o cihaz girişe döner. Geri gezinme ve yeniden açma önceki bilgileri göstermez. Çevrimdışı çıkış da yerel erişimi hemen keser. Bağlantı döndüğünde eski oturumla erişim reddedilir. Diğer cihazın oturumu açık kalır.
+- [x] AC-7 — Son kullanıcı etkinliğinden 30 gün dolmadan oturum sürer. Tam 30 günde ve sonrasında korumalı erişim kesilir, nedeni gösterilir ve yeniden giriş gerekir. Arka plan işlemleri ve diğer cihazdaki etkinlik süreyi uzatmaz.
+- [x] AC-8 — Oturumsuz istek ve başka hesaba ait bilgiye erişim reddedilir. A hesabından B hesabına geçişte A’nın bilgileri gösterilmez. B yalnızca kendi hesap bilgilerini görebilir.
+- [x] AC-9 — Kayıt, doğrulama iletisini yeniden isteme ve giriş sırasında bekleme durumu görünür. Art arda dokunma ikinci istek oluşturmaz. Ağ hatası açıklanır ve bağlantı döndüğünde yeniden deneme başarılı olur.
+- [x] AC-10 — Telefon ve tablette tüm hesap ekranlarında klavyeyle akış tamamlanabilir. Ekran okuyucu alanları ve eylemleri adlandırır. Hatalar metinle açıklanır ve normal metin kontrastı en az 4,5:1 olur.
 
 ## Definition of Done
-- [ ] Her kabul kriteri için kanıt ve ilgili denetimin kasıtlı bozulmayı yakaladığına ilişkin bağımsız QA kaydı var.
-- [ ] `scripts/check` başarılı.
-- [ ] Bağımsız inceleme tamamlandı, bulgular insan tarafından değerlendirildi ve düzeltmeler yeniden incelendi.
-- [ ] Davranış veya mimari değiştiyse belgeler ve ilgili karar kayıtları güncellendi.
-- [ ] Spec, `specs/done/` altına taşındı.
+- [x] Her kabul kriteri için kanıt ve ilgili denetimin kasıtlı bozulmayı yakaladığına ilişkin bağımsız QA kaydı var.
+- [x] `scripts/check` başarılı.
+- [x] Bağımsız inceleme tamamlandı, bulgular insan tarafından değerlendirildi ve düzeltmeler yeniden incelendi.
+- [x] Davranış veya mimari değiştiyse belgeler ve ilgili karar kayıtları güncellendi.
+- [x] Spec, `specs/done/` altına taşındı.
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
