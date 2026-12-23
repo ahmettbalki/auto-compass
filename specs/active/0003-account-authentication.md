@@ -56,8 +56,8 @@ Araç sahibi e-posta ve parolayla hesap açıp e-posta adresini doğrulayabilmel
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise / deferred | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 6 |
+| Review findings: real / noise / deferred | 18 / 1 / 1 (VERIFY ayrıca 2 gerçek, 1 reddedilen bulgu) |
+| Regressions introduced | 0 doğrulanmış |
+| Bugs escaped to production | Henüz üretime çıkmadı |
