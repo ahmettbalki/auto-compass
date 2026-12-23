@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+set -euo pipefail
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${LOCALAPPDATA:-}/Android/Sdk}}
+manager=avdmanager
+if command -v cygpath >/dev/null; then
+  sdk=$(cygpath -u "$sdk")
+  manager=avdmanager.bat
+  export ANDROID_HOME=$(cygpath -w "$sdk")
+else
+  export ANDROID_HOME="$sdk"
+fi
+avd="$sdk/cmdline-tools/latest/bin/$manager"
+adb="$sdk/platform-tools/adb"
+emulator="$sdk/emulator/emulator"
+image='system-images;android-36;google_apis_playstore;x86_64'
+if [[ ${1:-} == --check ]]; then
+  test -f "$avd"
+  test -f "$sdk/system-images/android-36/google_apis_playstore/x86_64/system.img"
+  test -f "$sdk/platforms/android-36/android.jar"
+  test -f "$sdk/platforms/android-35/android.jar"
+  test -f "$sdk/cmake/3.22.1/source.properties"
+  test -f "$sdk/ndk/28.2.13676358/source.properties"
+  java -version
+  "$adb" version
+  "$emulator" -accel-check
+  exit 0
+fi
+: "${ANDROID_AVD_HOME:?}" "${ACCOUNT_PORT:?}" "${ACCOUNT_CERT:?}" "${ACCOUNT_AVD:?}"
+export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process"
+echo "stage: create"
+printf 'no\n' | "$avd" create avd -n "$ACCOUNT_AVD" -k "$image" -d pixel_4
+port=$((5560+2*(RANDOM%40)))
+serial=emulator-$port
+device() { "$adb" -s "$serial" "$@"; }
+probe() {
+  # Only bound read-only observations. Test actions retain the outer xUnit budget.
+  if [[ $OSTYPE == linux* ]]; then
+    timeout -k 2s 8s "$adb" -s "$serial" "$@" 2>/dev/null
+  else
+    device "$@" 2>/dev/null
+  fi
+}
+owns() { device emu avd name 2>/dev/null | tr -d '\r' | grep -Fxq "$ACCOUNT_AVD"; }
+cleanup() {
+  set +e
+  if [[ -n ${build_pid:-} ]]; then wait "$build_pid"; fi
+  if [[ -n ${driver:-} ]]; then rm -f -- "$driver"; fi
+  if owns; then device emu kill >/dev/null; fi
+  if [[ -n ${pid:-} ]]; then
+    for _ in {1..20}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+cd mobile
+mkdir -p build
+driver="build/${ACCOUNT_AVD}_driver.dart"
+export ACCOUNT_SERIAL="$serial"
+cat > "$driver" <<'DART'
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_driver/flutter_driver.dart' show DriverError;
+import 'package:integration_test/integration_test_driver.dart';
+import 'package:vm_service/vm_service.dart' show RPCError;
+
+Future<void> main() async {
+  final env = Platform.environment;
+  final adb = "${env['ANDROID_HOME']}/platform-tools/adb${Platform.isWindows ? '.exe' : ''}";
+  final payload = base64Encode(utf8.encode(jsonEncode({
+    'port': int.parse(env['ACCOUNT_PORT']!),
+    'certificate': env['ACCOUNT_CERT']!,
+  })));
+  final result = await Process.run(adb, [
+    '-s', env['ACCOUNT_SERIAL']!, 'shell',
+    "run-as com.example.auto_compass sh -c 'echo $payload > ac.tmp && mv ac.tmp ac.config'",
+  ]);
+  if (result.exitCode != 0) throw StateError('Configuration transfer failed');
+  print('AC_CONFIG_READY');
+  try {
+    await integrationDriver(responseDataCallback: (data) {
+      if (data?['accountJourney'] != true) throw StateError('Missing result');
+      print('accountJourney');
+    });
+  } catch (error, stack) {
+    print('AC_DRIVER_ERROR ${error.runtimeType}');
+    final cause = error is DriverError ? error.originalError : error;
+    if (cause != null) print('AC_CAUSE ${cause.runtimeType}');
+    if (cause is RPCError) print('AC_RPC ${cause.code}');
+    // Keep messages, call parameters and the raw device logs out of CI.
+    for (final name in ['system_server', 'com.example.auto_compass']) {
+      try {
+        final status = await Process.run(adb, [
+          '-s', env['ACCOUNT_SERIAL']!, 'shell', 'pidof', name,
+        ]).timeout(const Duration(seconds: 4));
+        final state = status.exitCode == 0 ? 'running' :
+            status.exitCode == 1 && status.stderr.toString().isEmpty ? 'absent' : 'unknown';
+        print('AC_PROCESS $name $state');
+      } catch (_) {
+        print('AC_PROCESS $name unknown');
+      }
+    }
+    for (final match in RegExp(r'(vmservice_driver|integration_test_driver|flutter_driver|websocket_impl|dds|socket_patch)\.dart:\d+').allMatches(stack.toString()).take(5)) {
+      print('AC_FRAME ${match[0]}');
+    }
+    rethrow;
+  }
+}
+DART
+echo "stage: build and boot"
+(
+  if flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
+    --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false; then
+    echo "stage: APK built"
+  else
+    rc=$?
+    echo "stage: APK failed"
+    exit "$rc"
+  fi
+) &
+build_pid=$!
+"$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 2048 -cores 2 -timezone Europe/Istanbul >/dev/null 2>&1 &
+pid=$!
+echo "stage: wait for device"
+# adbd can reconnect while Android starts. A shell spanning the boot can exit 255.
+# Only observe readiness until the outer xUnit deadline. Never retry a test action.
+last_wait=
+waiting() {
+  if [[ $last_wait != "$1" ]]; then
+    echo "stage: waiting for $1"
+    last_wait=$1
+  fi
+  return 1
+}
+android_ready() {
+  if [[ $(probe get-state | tr -d '\r') != device ]]; then
+    waiting adb
+  elif [[ $(probe shell getprop sys.boot_completed | tr -d '\r') != 1 ]]; then
+    waiting boot
+  elif [[ $(probe shell am get-started-user-state 0 | tr -d '\r') != RUNNING_UNLOCKED ]]; then
+    waiting unlock
+  elif ! probe shell pm path android | grep -q '^package:'; then
+    waiting packages
+  else
+    return 0
+  fi
+}
+while kill -0 "$pid" 2>/dev/null; do
+  if android_ready; then
+    break
+  fi
+  sleep 2
+done
+if ! kill -0 "$pid" 2>/dev/null; then
+  echo "stage: emulator exited"
+  exit 1
+fi
+echo "stage: verify device"
+owns
+android_ready
+echo "stage: connect"
+device reverse "tcp:$ACCOUNT_PORT" "tcp:$ACCOUNT_PORT"
+for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
+  device shell settings put global "$animation" 0
+done
+echo "stage: await APK"
+wait "$build_pid"
+build_pid=
+echo "stage: flutter"
+flutter drive --no-pub --debug -d "$serial" --target=integration_test/account_test.dart \
+  --driver="$driver" --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk 2>&1 |
+  awk '/AC_STEP (launch|register|mail|verify|confirm|second|logout)/ {if (match($0,/AC_STEP (launch|register|mail|verify|confirm|second|logout)/)) print "stage: " substr($0,RSTART+8,RLENGTH-8)}
+       /AC_CONFIG_READY/ {print "stage: config ready"}
+       /^AC_DRIVER_ERROR [A-Za-z_]+[[:space:]]*$/ {print "stage: driver error " $2}
+       /^AC_CAUSE [A-Za-z_]+[[:space:]]*$/ {print "stage: cause " $2}
+       /^AC_RPC -?[0-9]+[[:space:]]*$/ {print "stage: rpc " $2}
+       /^AC_PROCESS (system_server|com\.example\.auto_compass) (running|absent|unknown)[[:space:]]*$/ {print "stage: " $2 " " $3}
+       /^AC_FRAME [a-z_]+\.dart:[0-9]+[[:space:]]*$/ {print "stage: " $2}
+       /Isolate found with number/ {print "stage: isolate found"}
+       /is runnable/ {print "stage: runnable"}
+       /paused at start/ {print "stage: paused"}
+       /Attempting to resume isolate/ {print "stage: resume"}
+       /already resumed|is not paused/ {print "stage: running"}
+       /taking an unusually long time|taking a long time/ {print "stage: slow handshake"}
+       /Failed to set pause_isolates_on_start/ {print "stage: resume flag failed"}
+       /health check failed/ {print "stage: health check failed"}
+       /[Cc]onnection (refused|reset|closed)|[Ll]ost connection/ {print "stage: disconnected"}
+       /[Tt]imed out|[Tt]imeout/ {print "stage: timeout"}
+       /[Uu]nhandled exception/ {print "stage: unhandled exception"}
+       /[Ll]ost connection to device|[Pp]rocess died|[Ll]ost connection to application/ {print "stage: app exited"}
+       /^accountJourney/ {print "accountJourney"}
+       /No supported devices|No devices|No device found|No connected devices|No matching devices/ {print "stage: discovery"}
+       /Installing .*apk/ {print "stage: installing"}
+       /driver.*not found|Test file not found/ {print "stage: driver file"}
+       /Configuration transfer failed/ {print "stage: config transfer"}
+       /Error: ADB|Package install error|Error: Uninstalling/ {print "stage: adb"}
+       /Application failed to start/ {print "stage: launch failure"}
+       /Connecting to Flutter application/ {print "stage: connecting"}
+       /Connected to Flutter application/ {print "stage: connected"}
+       /Exception|[Ee]rror:/ {if (match($0,/[A-Za-z]+(Error|Exception)/)) print "stage: " substr($0,RSTART,RLENGTH)}
+       /Failed to build|Error when reading|Error: Could not resolve/ {print "stage: driver compilation"}
+       /VM Service|Dart VM/ {print "stage: VM service"}
+       /Waiting for application/ {print "stage: waiting for app"}
+       /No pubspec|not a Flutter project/ {print "stage: project"}
+       /Target file .* not found/ {print "stage: target missing"}
+       /Could not find.*apk|does not exist|Cannot open file/ {print "stage: missing file"}
+       /No tests ran|Missing result/ {print "stage: missing result"}
+       /Could not find an option/ {print "stage: option"}
+       /Error connecting to the service protocol/ {print "stage: protocol"}
+       /Failed to install|INSTALL_FAILED/ {print "stage: install"}
+       /Failure Details:/ {print "stage: test failure"}
+       /account_test.dart:[0-9]+/ {if (match($0,/account_test.dart:[0-9]+/)) print "stage: " substr($0,RSTART,RLENGTH)}
+       {fflush()}'
+echo "stage: passed"

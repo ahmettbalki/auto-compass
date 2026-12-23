@@ -25,6 +25,8 @@ Anlık yanıt gerektiren okumalar ve komutlar modülün açık arayüzünden ge�
 
 ## Forbidden dependencies
 
+Hesap işlemlerinin giriş noktası IdentityModule'dür. IdentityDbContext hesap, doğrulama ve cihaz oturumlarını yönetir. Posta işçisi kısa süreli şifreli teslim içeriğini işler. API her korumalı istekte imzalı kimlikteki hesap ve oturumu birlikte doğrular. Yenileme, kullanıcı etkinliğinden ayrıdır. Android'de erişim belirteci bellekte kalır. Çevrimdışı çıkıştan sonra güvenli depoda yalnız ilgili oturumu kapatabilen iptal bilgisi bekler.
+
 ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sınıflarına ve sağlayıcı SDK'larına bağımlılığı yasakla. Başka modülün tablolarına doğrudan SQL veya ORM erişimini entegrasyon testleri ve incelemeyle denetle. İstemciye veritabanı sürücüsü veya bağlantı bilgisi koyma.
 
 ## Deliberately out of scope

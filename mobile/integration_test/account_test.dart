@@ -1,0 +1,106 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:auto_compass/account/account_api.dart';
+import 'package:auto_compass/main.dart' as app;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('accountJourney', (t) async {
+    t.testTextInput.register();
+    addTearDown(t.testTextInput.unregister);
+    await t.pumpWidget(const SizedBox.shrink());
+    final file = File('/data/data/com.example.auto_compass/ac.config');
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (!await file.exists()) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('Configuration transfer failed');
+      }
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    final encoded = await file.readAsString();
+    await file.delete();
+    final config = jsonDecode(
+      utf8.decode(base64Decode(encoded.trim())),
+    ) as Map<String, dynamic>;
+    final port = config['port'] as int;
+    final address = Uri.parse('https://127.0.0.1:$port');
+    final trust = SecurityContext(withTrustedRoots: false)
+      ..setTrustedCertificatesBytes(
+        base64Decode(config['certificate'] as String),
+      );
+    final client = HttpClient(context: trust);
+    addTearDown(() => client.close(force: true));
+    final api = AccountApi(address, client: client);
+    const email = 'journey@example.com';
+    final credentials = {'email': email, 'password': 'device test phrase 42'};
+    Future<void> waitFor(Finder target) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 45));
+      while (target.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+        await t.pump(const Duration(milliseconds: 150));
+      }
+      expect(target, findsWidgets);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> start({Uri? link}) async {
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(app.accountApp(api: api, link: link));
+    }
+
+    Future<void> submit() async {
+      final fields = find.byType(TextFormField);
+      await t.enterText(fields.first, email);
+      await t.enterText(fields.last, credentials['password']!);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+    }
+
+    debugPrint('AC_STEP launch');
+    await start();
+    await waitFor(find.text('Hesap oluştur'));
+    debugPrint('AC_STEP register');
+    await t.tap(find.text('Hesap oluştur'));
+    await t.pumpAndSettle();
+    await submit();
+    await waitFor(find.text('Yeniden gönder'));
+    debugPrint('AC_STEP mail');
+    final request = await client.getUrl(address.resolve('/test/mail'));
+    final response = await request.close();
+    expect(response.statusCode, 200);
+    final token = await response.transform(utf8.decoder).join();
+    debugPrint('AC_STEP verify');
+    await start(
+      link: Uri(
+        path: '/account/confirm',
+        fragment: 'email=$email&token=$token',
+      ),
+    );
+    await waitFor(find.text('E-postayı doğrula'));
+    debugPrint('AC_STEP confirm');
+    await t.tap(find.text('E-postayı doğrula'));
+    await waitFor(find.text('Hesap oluştur'));
+    await submit();
+    await waitFor(find.text('Hoş geldiniz'));
+    debugPrint('AC_STEP second');
+    final other = await api.post('login', credentials);
+    await start();
+    await waitFor(find.text('Hoş geldiniz'));
+    debugPrint('AC_STEP logout');
+    await t.tap(find.text('Çıkış yap'));
+    await waitFor(find.text('Hesap oluştur'));
+    final rotated = await api.post('refresh', {
+      'refreshToken': other['refreshToken'],
+    });
+    expect(rotated['accountId'] == other['accountId'], isTrue);
+    await api.post('logout', {'revocationToken': rotated['revocationToken']});
+    await start();
+    await waitFor(find.text('Hesap oluştur'));
+    expect(find.text('Hoş geldiniz'), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+    binding.reportData = {'accountJourney': true};
+  });
+}
