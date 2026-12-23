@@ -85,10 +85,38 @@ void main() {
     await waitFor(find.text('Hesap oluştur'));
     await submit();
     await waitFor(find.text('Hoş geldiniz'));
+    debugPrint('AC_STEP garage');
+    await waitFor(find.text('Garajınız boş. İlk aracınızı ekleyin.'));
+    await t.enterText(find.widgetWithText(TextFormField, 'Marka'), 'Toyota');
+    await t.enterText(find.widgetWithText(TextFormField, 'Model'), 'Corolla');
+    await t.enterText(find.widgetWithText(TextFormField, 'Model yılı'), '2020');
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Yakıt türü'),
+      'Benzin',
+    );
+    await t.ensureVisible(find.text('Alış bilgilerine geç'));
+    await t.tap(find.text('Alış bilgilerine geç'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Alış tarihi (YYYY-AA-GG)'),
+      '2020-06-15',
+    );
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Alış bedeli (TL)'),
+      '850000,50',
+    );
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Alış kilometresi'),
+      '50000',
+    );
+    await t.ensureVisible(find.text('Aracı kaydet'));
+    await t.tap(find.text('Aracı kaydet'));
+    await waitFor(find.text('Toyota Corolla'));
     debugPrint('AC_STEP second');
     final other = await api.post('login', credentials);
     await start();
     await waitFor(find.text('Hoş geldiniz'));
+    await waitFor(find.text('Toyota Corolla'));
     debugPrint('AC_STEP logout');
     await t.tap(find.text('Çıkış yap'));
     await waitFor(find.text('Hesap oluştur'));

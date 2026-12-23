@@ -1,4 +1,5 @@
 using AutoCompass.Identity;
+using AutoCompass.Garage;
 using AutoCompass.Identity.Mail;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -37,17 +38,20 @@ public sealed class AccountJourneyTests(Xunit.Abstractions.ITestOutputHelper out
         builder.Configuration["Tokens:SigningKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, x => x.UseHttps(cert)));
         builder.AddAccountServices();
+        builder.AddGarageServices();
         var mailbox = new AccessTests.Mailbox();
         builder.Services.AddSingleton<IVerificationSender>(mailbox);
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await db.Database.MigrateAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<GarageDbContext>().Database.MigrateAsync(ct);
         app.MapGet("/test/mail", async (RegistrationService service, CancellationToken cancellation) =>
         {
             await service.DispatchPendingAsync(cancellation);
             return mailbox.Token is string token ? Results.Text(token) : Results.NotFound();
         }).AllowAnonymous();
+        app.UseGarage();
         app.UseAccounts();
         await app.StartAsync(ct);
         var root = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);

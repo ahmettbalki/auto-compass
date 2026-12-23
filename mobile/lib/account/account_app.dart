@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account_controller.dart';
+import '../garage/garage_app.dart';
 
 enum _Page { login, register, verify }
 
@@ -215,7 +216,6 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
                           const SizedBox(height: 20),
                           if (signedIn) ...[
                             const Text('Oturumunuz açık.'),
-                            const SizedBox(height: 24),
                             OutlinedButton(
                               onPressed: () {
                                 _go(_Page.login);
@@ -223,6 +223,8 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
                               },
                               child: const Text('Çıkış yap'),
                             ),
+                            const SizedBox(height: 24),
+                            GarageHost(key: ValueKey(c.accountId), account: c),
                           ] else if (verify) ...[
                             Text(
                               token == null

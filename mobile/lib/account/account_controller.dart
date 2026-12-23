@@ -77,6 +77,26 @@ class AccountController extends ChangeNotifier {
         if (action == 'login' && epoch == _epoch) await _accept(data, epoch);
       });
 
+  Future<T> authorized<T>(Future<T> Function(String access) send) async {
+    if (_disposed || _access == null) {
+      throw const AccountFailure('session_invalid');
+    }
+    final previous = _access!;
+    try {
+      return await send(previous);
+    } on AccountFailure catch (error) {
+      if (error.code != 'session_invalid' || _disposed) rethrow;
+      await _renew();
+      if (_access == null) throw const AccountFailure('session_invalid');
+      try {
+        return await send(_access!);
+      } on AccountFailure catch (retryError) {
+        if (retryError.code == 'session_invalid') await logout(expired: true);
+        rethrow;
+      }
+    }
+  }
+
   Future<void> _accept(Map<String, dynamic> data, int epoch) async {
     final id = data['accountId'] as String;
     final access = data['accessToken'] as String;

@@ -14,7 +14,10 @@ class AccountApi {
         baseUri.userInfo.isNotEmpty) {
       throw ArgumentError('HTTPS adresi gerekli.');
     }
+    _clients[this] = _client;
   }
+  static final Expando<HttpClient> _clients = Expando<HttpClient>();
+  static HttpClient? clientFor(AccountApi api) => _clients[api];
   final Uri baseUri;
   final HttpClient _client;
 

@@ -12,6 +12,10 @@ ConnectionStrings__App ile uygulama veritabanını ayarla. EF geçişlerini ayr�
 
 HTTPS posta adaptörü VerificationDelivery__Endpoint, VerificationDelivery__BearerToken ve VerificationDelivery__PublicBaseUri bekler. Canlı gönderim için onaylı sağlayıcı, gönderen ve alan adı gerekir. Doğrulama adresinin alan adını Android Gradle özelliği `verificationHost` ile ayarla. Alan adının Digital Asset Links kaydını uygulama imzasıyla eşleştir. Varsayılan `example.invalid` canlı bağlantı açmaz. Flutter'a `--dart-define=API_BASE_URL=https://...` ile hizmet adresini ver. Parola, belirteç, bağlantı veya imzalama anahtarını komut satırına yazma.
 
+## Garaj hizmeti
+
+Aynı PostgreSQL 18 bağlantısına Identity ve Garage geçişlerini ayrı ayrı uygula. Garage için `dotnet ef database update --project backend/Api --startup-project backend/Api --context GarageDbContext` kullan. Uygulama sürecinin geçiş yetkisine ihtiyaç duymaması için canlı ortamda bunu ayrı dağıtım hesabıyla çalıştır. `/api/v1/garage/vehicles` okuma ve kayıt işlemleri HTTPS ve geçerli cihaz oturumu ister. Kayıtta `requestId` aynı form denemesinde korunur; alış bedeli JSON'da kuruş cinsinden `priceCents` tam sayısıdır. Seçili araç yalnız cihazda saklanır.
+
 ## Otomatik doğrulama
 
 Git Bash veya Linux kabuğunda depo kökünden çalış. global.json için .NET SDK 10.0.405, Flutter 3.50.3 stable (Dart 3.14.3) ve tam profilde Linux konteynerlerini çalıştıran Docker gerekir. İlk koşuda NuGet, pub.dev, Flutter eserleri ve konteyner kayıt deposuna erişim gerekir. Windows'ta Docker Desktop'ı aç, docker info ile Linux motorunu doğrula. DOCKER_HOST değerini elle değiştirmeden Testcontainers'ın yerel bağlantıyı algılamasına izin ver.

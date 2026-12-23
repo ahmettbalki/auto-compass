@@ -27,6 +27,8 @@ Anlık yanıt gerektiren okumalar ve komutlar modülün açık arayüzünden ge�
 
 Hesap işlemlerinin giriş noktası IdentityModule'dür. IdentityDbContext hesap, doğrulama ve cihaz oturumlarını yönetir. Posta işçisi kısa süreli şifreli teslim içeriğini işler. API her korumalı istekte imzalı kimlikteki hesap ve oturumu birlikte doğrular. Yenileme, kullanıcı etkinliğinden ayrıdır. Android'de erişim belirteci bellekte kalır. Çevrimdışı çıkıştan sonra güvenli depoda yalnız ilgili oturumu kapatabilen iptal bilgisi bekler.
 
+Garaj işlemlerinin giriş noktası GarageModule'dür. GarageDbContext araç ile tek alış kaydını yönetir; IdentityDbContext'e veya Identity iç tiplerine erişmez. Her garaj isteğinde mevcut kimlik katmanı oturumu doğrular, Garage ise sahipliği doğrulanmış hesap kimliğinden sınar. Araç ve alış kaydı tek veritabanı işleminde oluşur. Hesap başına tekrar kimliği ve araç başına tek alış kaydı veritabanı kısıtlarıyla korunur. Cihazın seçili araç tercihi istemcide, hesap kimliğiyle ayrılmış güvenli depoda tutulur.
+
 ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sınıflarına ve sağlayıcı SDK'larına bağımlılığı yasakla. Başka modülün tablolarına doğrudan SQL veya ORM erişimini entegrasyon testleri ve incelemeyle denetle. İstemciye veritabanı sürücüsü veya bağlantı bilgisi koyma.
 
 ## Deliberately out of scope
