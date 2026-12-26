@@ -19,6 +19,8 @@ class GarageController extends ChangeNotifier {
   List<Map<String, dynamic>> vehicles = [];
   String? selectedId, error;
   String? loadError;
+  String? failedSelection;
+  bool selecting = false;
   bool loading = true, saving = false;
   bool _disposed = false;
   int _epoch = 0;
@@ -31,6 +33,7 @@ class GarageController extends ChangeNotifier {
     if (account.accountId == accountId) return;
     _epoch++;
     vehicles = [];
+    failedSelection = null;
     loadError = null;
     selectedId = null;
     error = null;
@@ -39,7 +42,8 @@ class GarageController extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    if (account.accountId != accountId) return;
+    if (selecting || saving || account.accountId != accountId) return;
+    failedSelection = null;
     final epoch = ++_epoch;
     loading = true;
     loadError = null;
@@ -52,8 +56,7 @@ class GarageController extends ChangeNotifier {
       vehicles = loaded;
       selectedId = loaded.any((item) => item['id'] == local) ? local : null;
       if (selectedId == null && loaded.isNotEmpty) {
-        selectedId = loaded.first['id'] as String;
-        await selection.write(accountId, selectedId!);
+        await select(loaded.first['id'] as String);
       }
     } on AccountFailure catch (failure) {
       if (epoch != _epoch || _disposed) return;
@@ -86,10 +89,8 @@ class GarageController extends ChangeNotifier {
         ...vehicles.where((item) => item['id'] != vehicle['id']),
         vehicle,
       ];
-      selectedId = vehicle['id'] as String;
-      await selection.write(accountId, selectedId!);
-      _notify();
-      return true;
+      await select(vehicle['id'] as String);
+      return epoch == _epoch && !_disposed;
     } on AccountFailure catch (failure) {
       if (epoch != _epoch || _disposed) return false;
       error = switch (failure.code) {
@@ -115,10 +116,21 @@ class GarageController extends ChangeNotifier {
   }
 
   Future<void> select(String vehicleId) async {
+    if (_disposed || selecting || account.accountId != accountId) return;
     if (!vehicles.any((vehicle) => vehicle['id'] == vehicleId)) return;
-    selectedId = vehicleId;
+    final epoch = _epoch;
+    selecting = true;
+    failedSelection = null;
     _notify();
-    await selection.write(accountId, vehicleId);
+    try {
+      await selection.write(accountId, vehicleId);
+      if (!_disposed && epoch == _epoch) selectedId = vehicleId;
+    } catch (_) {
+      if (!_disposed && epoch == _epoch) failedSelection = vehicleId;
+    } finally {
+      selecting = false;
+      _notify();
+    }
   }
 
   @override

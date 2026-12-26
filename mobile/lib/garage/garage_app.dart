@@ -105,6 +105,16 @@ class _GarageHostState extends State<GarageHost> {
             ),
           ),
           ...retry,
+          if (garage.failedSelection case final id?) ...[
+            Semantics(
+              liveRegion: true,
+              child: const Text('Araç seçimi bu cihaza kaydedilemedi.'),
+            ),
+            OutlinedButton(
+              onPressed: () => garage.select(id),
+              child: const Text('Seçimi yeniden dene'),
+            ),
+          ],
           for (final vehicle in garage.vehicles)
             ListTile(
               title: Text('${vehicle['brand']} ${vehicle['model']}'),
@@ -117,14 +127,18 @@ class _GarageHostState extends State<GarageHost> {
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
               ),
-              onTap: () => unawaited(garage.select(vehicle['id'] as String)),
+              onTap: garage.selecting
+                  ? null
+                  : () => unawaited(garage.select(vehicle['id'] as String)),
             ),
           OutlinedButton(
-            onPressed: () => setState(() => adding = true),
+            onPressed: garage.selecting
+                ? null
+                : () => setState(() => adding = true),
             child: const Text('Araç ekle'),
           ),
           OutlinedButton(
-            onPressed: garage.load,
+            onPressed: garage.selecting ? null : garage.load,
             child: const Text('Garajı yenile'),
           ),
         ],

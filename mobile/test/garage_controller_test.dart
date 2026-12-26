@@ -49,12 +49,16 @@ class GarageMemorySession implements SessionStore {
 }
 
 class GarageMemorySelection implements VehicleSelectionStore {
+  bool reject = false;
   final values = <String, String>{};
   @override
   Future<String?> read(String accountId) async => values[accountId];
   @override
-  Future<void> write(String accountId, String vehicleId) async =>
-      values[accountId] = vehicleId;
+  Future<void> write(String accountId, String vehicleId) async {
+    if (reject) throw StateError('write failed');
+    values[accountId] = vehicleId;
+  }
+
   @override
   Future<void> clear(String accountId) async => values.remove(accountId);
 }
@@ -107,6 +111,34 @@ Future<AccountController> signedInGarageAccount() async {
 }
 
 void main() {
+  test(
+    'selection write failure does not undo creation or change selection',
+    () async {
+      final account = await signedInGarageAccount();
+      final api = GarageFakeApi()..vehicles.add({'id': 'old'});
+      final store = GarageMemorySelection();
+      final garage = GarageController(account, api, store);
+      await garage.load();
+      store.reject = true;
+      expect(await garage.create({'brand': 'Toyota'}), isTrue);
+      expect(garage.error, isNull);
+      expect(garage.vehicles, hasLength(2));
+      expect(garage.selectedId, 'old');
+      expect(garage.failedSelection, 'vehicle-1');
+      store.reject = false;
+      await garage.select(garage.failedSelection!);
+      expect(garage.failedSelection, isNull);
+      expect(garage.selectedId, 'vehicle-1');
+      expect(api.creates, 1);
+      store.reject = true;
+      await garage.select('old');
+      expect(garage.selectedId, 'vehicle-1');
+      expect(store.values['owner'], 'vehicle-1');
+      expect(garage.failedSelection, 'old');
+      garage.dispose();
+      account.dispose();
+    },
+  );
   for (final failure in ['network', 'rate_limit']) {
     test('refresh $failure preserves session without stale retry', () async {
       final api = GarageFakeAccountApi()..refreshFailure = failure;
