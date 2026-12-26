@@ -50,17 +50,29 @@ class GarageMemorySession implements SessionStore {
 
 class GarageMemorySelection implements VehicleSelectionStore {
   bool reject = false;
+  bool rejectClear = false;
+  final writeStarted = Completer<void>();
+  Completer<void>? releaseWrite;
+  int clears = 0;
   final values = <String, String>{};
   @override
   Future<String?> read(String accountId) async => values[accountId];
   @override
   Future<void> write(String accountId, String vehicleId) async {
+    if (releaseWrite != null) {
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await releaseWrite!.future;
+    }
     if (reject) throw StateError('write failed');
     values[accountId] = vehicleId;
   }
 
   @override
-  Future<void> clear(String accountId) async => values.remove(accountId);
+  Future<void> clear(String accountId) async {
+    clears++;
+    if (rejectClear) throw StateError('delete failed');
+    values.remove(accountId);
+  }
 }
 
 class GarageFakeApi implements GarageApi {
@@ -111,6 +123,98 @@ Future<AccountController> signedInGarageAccount() async {
 }
 
 void main() {
+  GarageFakeApi twoVehicles() => GarageFakeApi()
+    ..vehicles.addAll([
+      {'id': 'first'},
+      {'id': 'second'},
+    ]);
+
+  test(
+    'logout queues deletion behind a write and before the next login read',
+    () async {
+      final account = await signedInGarageAccount();
+      final store = GarageMemorySelection();
+      final api = twoVehicles();
+      final garage = GarageController(account, api, store);
+      await garage.load();
+      store.releaseWrite = Completer<void>();
+      final writing = garage.select('second');
+      await store.writeStarted.future;
+      await account.logout();
+      expect(garage.selectedId, isNull);
+      expect(garage.vehicles, isEmpty);
+      expect(store.clears, 0);
+      garage.dispose();
+      await account.submit('login', {});
+      final next = GarageController(account, api, store);
+      final loading = next.load();
+      store.releaseWrite!.complete();
+      await Future.wait([writing, loading]);
+      expect(store.clears, 1);
+      expect(next.selectedId, 'first');
+      expect(store.values['owner'], 'first');
+      next.dispose();
+      account.dispose();
+    },
+  );
+
+  test(
+    'failed delete invalidates the stored id without touching another account',
+    () async {
+      final account = await signedInGarageAccount();
+      final store = GarageMemorySelection()..rejectClear = true;
+      store.values.addAll({'owner': 'second', 'other': 'private'});
+      final garage = GarageController(account, twoVehicles(), store);
+      await garage.load();
+      expect(garage.selectedId, 'second');
+      await account.logout();
+      expect(await AccountSelection(store, 'owner').read(), isNull);
+      expect(store.clears, 1);
+      expect(store.values['other'], 'private');
+      expect(store.values['owner'], isNot('second'));
+      garage.dispose();
+      account.dispose();
+    },
+  );
+
+  test(
+    'unavailable storage reports cleanup failure and retries before reading',
+    () async {
+      final account = await signedInGarageAccount();
+      final store = GarageMemorySelection();
+      store.values['owner'] = 'second';
+      final garage = GarageController(account, twoVehicles(), store);
+      await garage.load();
+      store.rejectClear = store.reject = true;
+      final warning = Completer<void>();
+      account.addListener(() {
+        if (!warning.isCompleted &&
+            (account.error ?? '').contains('temizlenemedi')) {
+          warning.complete();
+        }
+      });
+      await account.logout(expired: true);
+      await warning.future;
+      expect(account.error, contains('30 gün'));
+      expect(account.accountId, isNull);
+      expect(garage.selectedId, isNull);
+      expect(store.clears, 1);
+      await account.submit('login', {});
+      final next = GarageController(account, twoVehicles(), store);
+      await next.load();
+      expect(next.selectedId, isNull);
+      expect(next.loadError, isNotNull);
+      store.rejectClear = store.reject = false;
+      await next.load();
+      expect(next.selectedId, 'first');
+      expect(store.values['owner'], 'first');
+      await garage.select('second');
+      expect(store.values['owner'], 'first');
+      next.dispose();
+      garage.dispose();
+      account.dispose();
+    },
+  );
   test(
     'selection write failure does not undo creation or change selection',
     () async {

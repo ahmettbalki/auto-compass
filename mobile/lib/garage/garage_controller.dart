@@ -8,13 +8,14 @@ import 'garage_api.dart';
 import 'vehicle_selection_store.dart';
 
 class GarageController extends ChangeNotifier {
-  GarageController(this.account, this.api, this.selection)
-    : accountId = account.accountId! {
+  GarageController(this.account, this.api, VehicleSelectionStore store)
+    : accountId = account.accountId!,
+      _selection = AccountSelection(store, account.accountId!) {
     account.addListener(_accountChanged);
   }
   final AccountController account;
   final GarageApi api;
-  final VehicleSelectionStore selection;
+  final AccountSelection _selection;
   final String accountId;
   List<Map<String, dynamic>> vehicles = [];
   String? selectedId, error;
@@ -23,6 +24,8 @@ class GarageController extends ChangeNotifier {
   bool selecting = false;
   bool loading = true, saving = false;
   bool _disposed = false;
+  bool _ended = false;
+  bool get _inactive => _ended || _disposed || account.accountId != accountId;
   int _epoch = 0;
 
   void _notify() {
@@ -30,19 +33,31 @@ class GarageController extends ChangeNotifier {
   }
 
   void _accountChanged() {
-    if (account.accountId == accountId) return;
+    if (_ended || account.accountId == accountId) return;
+    _ended = true;
+    account.removeListener(_accountChanged);
     _epoch++;
     vehicles = [];
     failedSelection = null;
     loadError = null;
     selectedId = null;
     error = null;
+    unawaited(_clearSelection());
     _notify();
-    unawaited(selection.clear(accountId));
+  }
+
+  Future<void> _clearSelection() async {
+    try {
+      await _selection.clear();
+    } catch (_) {
+      account.reportCleanupFailure(
+        'Araç seçimi cihazdan temizlenemedi. Güvenli depolamayı kontrol edin.',
+      );
+    }
   }
 
   Future<void> load() async {
-    if (selecting || saving || account.accountId != accountId) return;
+    if (_inactive || selecting || saving) return;
     failedSelection = null;
     final epoch = ++_epoch;
     loading = true;
@@ -51,7 +66,8 @@ class GarageController extends ChangeNotifier {
     _notify();
     try {
       final loaded = await account.authorized(api.list);
-      final local = await selection.read(accountId);
+      if (epoch != _epoch || _disposed) return;
+      final local = await _selection.read();
       if (epoch != _epoch || _disposed) return;
       vehicles = loaded;
       selectedId = loaded.any((item) => item['id'] == local) ? local : null;
@@ -75,7 +91,7 @@ class GarageController extends ChangeNotifier {
   }
 
   Future<bool> create(Map<String, Object?> data) async {
-    if (saving || account.accountId != accountId) return false;
+    if (_inactive || saving) return false;
     final epoch = _epoch;
     saving = true;
     error = null;
@@ -116,14 +132,15 @@ class GarageController extends ChangeNotifier {
   }
 
   Future<void> select(String vehicleId) async {
-    if (_disposed || selecting || account.accountId != accountId) return;
+    if (_inactive || selecting) return;
     if (!vehicles.any((vehicle) => vehicle['id'] == vehicleId)) return;
     final epoch = _epoch;
     selecting = true;
     failedSelection = null;
-    _notify();
     try {
-      await selection.write(accountId, vehicleId);
+      final pending = _selection.write(vehicleId);
+      _notify();
+      await pending;
       if (!_disposed && epoch == _epoch) selectedId = vehicleId;
     } catch (_) {
       if (!_disposed && epoch == _epoch) failedSelection = vehicleId;

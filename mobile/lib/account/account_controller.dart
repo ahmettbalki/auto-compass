@@ -24,6 +24,12 @@ class AccountController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void reportCleanupFailure(String message) {
+    if (_disposed || accountId != null) return;
+    error = [?error, message].join(' ');
+    _update();
+  }
+
   Future<void> _save() {
     final snapshot = <String, dynamic>{
       if (_refresh != null) 'refresh': _refresh,
