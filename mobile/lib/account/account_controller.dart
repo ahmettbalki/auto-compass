@@ -89,13 +89,18 @@ class AccountController extends ChangeNotifier {
       return await send(previous);
     } on AccountFailure catch (error) {
       if (error.code != 'session_invalid' || !current()) rethrow;
-      await _renew();
+      final limited = _access == previous && await _renew();
       if (!current() || _access == null) rethrow;
+      if (limited) throw const AccountFailure('rate_limit');
+      if (_access == previous) throw const AccountFailure('network');
+      final retryToken = _access!;
       try {
-        return await send(_access!);
+        return await send(retryToken);
       } on AccountFailure catch (retryError) {
-        if (retryError.code == 'session_invalid' && current()) {
-          await logout(expired: true);
+        if (retryError.code == 'session_invalid' &&
+            current() &&
+            _access == retryToken) {
+          await logout();
         }
         rethrow;
       }

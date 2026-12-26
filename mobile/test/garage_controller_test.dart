@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 class GarageFakeAccountApi implements AccountApi {
   String owner = 'owner';
   int refreshes = 0;
+  String? refreshFailure;
   @override
   Uri get baseUri => Uri.parse('https://example.invalid');
   @override
@@ -20,6 +21,9 @@ class GarageFakeAccountApi implements AccountApi {
     String? access,
   }) async {
     if (action == 'refresh') refreshes++;
+    if (action == 'refresh' && refreshFailure != null) {
+      throw AccountFailure(refreshFailure!);
+    }
     return {
       'accountId': owner,
       'accessToken': '$owner-$refreshes',
@@ -103,6 +107,29 @@ Future<AccountController> signedInGarageAccount() async {
 }
 
 void main() {
+  for (final failure in ['network', 'rate_limit']) {
+    test('refresh $failure preserves session without stale retry', () async {
+      final api = GarageFakeAccountApi()..refreshFailure = failure;
+      final account = AccountController(api, GarageMemorySession());
+      addTearDown(account.dispose);
+      await account.submit('login', {});
+      final sent = <String>[];
+      Future<String> send(String token) async {
+        sent.add(token);
+        if (token == 'owner-0') throw const AccountFailure('session_invalid');
+        return token;
+      }
+
+      await expectLater(
+        account.authorized(send),
+        throwsA(isA<AccountFailure>().having((e) => e.code, 'code', failure)),
+      );
+      expect(sent, ['owner-0']);
+      expect(account.accountId, 'owner');
+      api.refreshFailure = null;
+      expect(await account.authorized(send), 'owner-2');
+    });
+  }
   for (final delayed in [1, 2]) {
     test('late 401 on attempt $delayed cannot affect next login', () async {
       final api = GarageFakeAccountApi();
