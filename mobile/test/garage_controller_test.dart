@@ -9,6 +9,8 @@ import 'package:auto_compass/garage/vehicle_selection_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class GarageFakeAccountApi implements AccountApi {
+  String owner = 'owner';
+  int refreshes = 0;
   @override
   Uri get baseUri => Uri.parse('https://example.invalid');
   @override
@@ -16,16 +18,19 @@ class GarageFakeAccountApi implements AccountApi {
     String action,
     Map<String, Object?> body, {
     String? access,
-  }) async => {
-    'accountId': 'owner',
-    'accessToken': 'access',
-    'refreshToken': 'refresh',
-    'revocationToken': 'revoke',
-    'inactiveAt': DateTime.now()
-        .toUtc()
-        .add(const Duration(days: 30))
-        .toIso8601String(),
-  };
+  }) async {
+    if (action == 'refresh') refreshes++;
+    return {
+      'accountId': owner,
+      'accessToken': '$owner-$refreshes',
+      'refreshToken': 'refresh',
+      'revocationToken': 'revoke',
+      'inactiveAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 30))
+          .toIso8601String(),
+    };
+  }
 }
 
 class GarageMemorySession implements SessionStore {
@@ -98,6 +103,34 @@ Future<AccountController> signedInGarageAccount() async {
 }
 
 void main() {
+  for (final delayed in [1, 2]) {
+    test('late 401 on attempt $delayed cannot affect next login', () async {
+      final api = GarageFakeAccountApi();
+      final account = AccountController(api, GarageMemorySession());
+      addTearDown(account.dispose);
+      await account.submit('login', {});
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final sent = <String>[];
+      final pending = account.authorized<void>((token) async {
+        sent.add(token);
+        if (sent.length == delayed) {
+          started.complete();
+          await release.future;
+        }
+        throw const AccountFailure('session_invalid');
+      });
+      await started.future;
+      await account.logout();
+      api.owner = 'other';
+      await account.submit('login', {});
+      release.complete();
+      await expectLater(pending, throwsA(isA<AccountFailure>()));
+      expect(sent, [for (var i = 0; i < delayed; i++) 'owner-$i']);
+      expect(api.refreshes, delayed - 1);
+      expect(account.accountId, 'other');
+    });
+  }
   test(
     'GarageController keeps retry input, selection and owner boundary',
     () async {

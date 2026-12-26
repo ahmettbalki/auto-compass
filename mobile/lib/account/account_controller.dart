@@ -82,16 +82,21 @@ class AccountController extends ChangeNotifier {
       throw const AccountFailure('session_invalid');
     }
     final previous = _access!;
+    final epoch = _epoch;
+    final owner = accountId;
+    bool current() => !_disposed && epoch == _epoch && owner == accountId;
     try {
       return await send(previous);
     } on AccountFailure catch (error) {
-      if (error.code != 'session_invalid' || _disposed) rethrow;
+      if (error.code != 'session_invalid' || !current()) rethrow;
       await _renew();
-      if (_access == null) throw const AccountFailure('session_invalid');
+      if (!current() || _access == null) rethrow;
       try {
         return await send(_access!);
       } on AccountFailure catch (retryError) {
-        if (retryError.code == 'session_invalid') await logout(expired: true);
+        if (retryError.code == 'session_invalid' && current()) {
+          await logout(expired: true);
+        }
         rethrow;
       }
     }
