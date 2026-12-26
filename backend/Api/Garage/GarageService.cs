@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -9,7 +10,7 @@ namespace AutoCompass.Garage;
 public sealed record CreateVehicleRequest(
     Guid RequestId, string? Brand, string? Model, int ModelYear, string? FuelType,
     string? Plate, string? Engine, string? Transmission, DateOnly PurchasedOn,
-    long PriceCents, long Odometer);
+    long PriceCents, [property: JsonRequired] long Odometer);
 
 public sealed record VehicleView(
     Guid Id, string Brand, string Model, int ModelYear, string FuelType,

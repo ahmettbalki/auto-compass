@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -201,6 +202,19 @@ public sealed class GarageAccessTests(GarageFixture fixture)
         var owner = await SignIn($"garage-{Guid.NewGuid():N}@example.com");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
         var input = GarageExample.Request();
+        var purchases = await databaseContext.Purchases.CountAsync();
+        foreach (var field in new[] { "brand", "model", "modelYear", "fuelType", "purchasedOn", "priceCents", "odometer" })
+        {
+            var body = JsonSerializer.SerializeToNode(input, JsonSerializerOptions.Web)!.AsObject();
+            Assert.True(body.Remove(field));
+            using var invalid = await client.PostAsJsonAsync("garage/vehicles", body);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            Assert.False(await databaseContext.Vehicles.AnyAsync(v => v.AccountId == owner.AccountId));
+            Assert.Equal(purchases, await databaseContext.Purchases.CountAsync());
+        }
+        using var zero = await client.PostAsJsonAsync("garage/vehicles", GarageExample.Request() with { Odometer = 0 });
+        Assert.Equal(HttpStatusCode.Created, zero.StatusCode);
+        Assert.Equal(0, (await zero.Content.ReadFromJsonAsync<VehicleView>())!.Odometer);
         using var create = await client.PostAsJsonAsync("garage/vehicles", input);
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         var vehicle = (await create.Content.ReadFromJsonAsync<VehicleView>())!;
