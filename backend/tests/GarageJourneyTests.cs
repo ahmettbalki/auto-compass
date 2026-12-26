@@ -46,6 +46,17 @@ internal static class GarageExample
 
 public sealed class GarageValidationTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void DesignTimeRequiresExplicitConnection(string? connection)
+    {
+        var factory = new GarageDesignTimeFactory(connection);
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateDbContext([]));
+        Assert.Contains("ConnectionStrings__App", error.Message);
+    }
+
     [Fact]
     public async Task InvalidBoundaryValuesCannotCreateVehicle()
     {
