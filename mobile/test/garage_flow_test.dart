@@ -83,6 +83,17 @@ void main() {
     expect(find.text('Garajım'), findsOneWidget);
     expect(find.text('Toyota Corolla'), findsOneWidget);
     expect(selection.values['owner'], 'vehicle-1');
+    api.failure = 'network';
+    await t.tap(find.text('Garajı yenile'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Garaj yüklenemedi'), findsOneWidget);
+    expect(find.text('Toyota Corolla'), findsOneWidget);
+    expect(t.widget<ListTile>(find.byType(ListTile)).selected, isTrue);
+    api.failure = null;
+    await t.tap(find.text('Yeniden dene'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Garaj yüklenemedi'), findsNothing);
+    expect(t.widget<ListTile>(find.byType(ListTile)).selected, isTrue);
     await t.pumpWidget(const SizedBox());
     account.dispose();
   });

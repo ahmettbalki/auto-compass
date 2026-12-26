@@ -56,16 +56,18 @@ class _GarageHostState extends State<GarageHost> {
     animation: garage,
     builder: (context, _) {
       if (garage.loading) return const Text('Garaj yükleniyor…');
-      if (garage.loadError != null && garage.vehicles.isEmpty && !adding) {
-        return Column(
-          children: [
-            Text(garage.loadError!),
-            OutlinedButton(
-              onPressed: garage.load,
-              child: const Text('Yeniden dene'),
-            ),
-          ],
-        );
+      final loadError = garage.loadError;
+      final retry = [
+        if (loadError != null) ...[
+          Semantics(liveRegion: true, child: Text(loadError)),
+          OutlinedButton(
+            onPressed: garage.load,
+            child: const Text('Yeniden dene'),
+          ),
+        ],
+      ];
+      if (loadError != null && garage.vehicles.isEmpty && !adding) {
+        return Column(children: retry);
       }
       if (garage.vehicles.isEmpty || adding) {
         return Column(
@@ -102,6 +104,7 @@ class _GarageHostState extends State<GarageHost> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
+          ...retry,
           for (final vehicle in garage.vehicles)
             ListTile(
               title: Text('${vehicle['brand']} ${vehicle['model']}'),
