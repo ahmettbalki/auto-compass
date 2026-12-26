@@ -56,10 +56,10 @@ class _GarageHostState extends State<GarageHost> {
     animation: garage,
     builder: (context, _) {
       if (garage.loading) return const Text('Garaj yükleniyor…');
-      if (garage.error != null && garage.vehicles.isEmpty && !adding) {
+      if (garage.loadError != null && garage.vehicles.isEmpty && !adding) {
         return Column(
           children: [
-            Text(garage.error!),
+            Text(garage.loadError!),
             OutlinedButton(
               onPressed: garage.load,
               child: const Text('Yeniden dene'),

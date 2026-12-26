@@ -1,15 +1,35 @@
+import 'dart:async';
+
 import 'package:auto_compass/garage/garage_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'garage_controller_test.dart';
 
+class LostReplyApi extends GarageFakeApi {
+  Map<String, Object?>? first;
+  @override
+  Future<Map<String, dynamic>> create(
+    String access,
+    Map<String, Object?> body,
+  ) async {
+    if (first == null) {
+      first = Map.of(body);
+      await super.create(access, body);
+      throw TimeoutException('lost response');
+    }
+    expect(body, first);
+    expect(body['requestId'], isNotEmpty);
+    return vehicles.single;
+  }
+}
+
 void main() {
   testWidgets('garage distinguishes loading error empty and saved vehicle', (
     t,
   ) async {
     final account = await signedInGarageAccount();
-    final api = GarageFakeApi()..failure = 'network';
+    final api = LostReplyApi()..failure = 'network';
     final selection = GarageMemorySelection();
     await t.pumpWidget(
       MaterialApp(
@@ -53,6 +73,13 @@ void main() {
     await t.ensureVisible(find.text('Aracı kaydet'));
     await t.tap(find.text('Aracı kaydet'));
     await t.pumpAndSettle();
+    expect(find.textContaining('Bilgileriniz korundu'), findsOneWidget);
+    expect(find.text('50000'), findsOneWidget);
+    expect(find.text('850000,50'), findsOneWidget);
+    await t.ensureVisible(find.text('Aracı kaydet'));
+    await t.tap(find.text('Aracı kaydet'));
+    await t.pumpAndSettle();
+    expect(api.vehicles, hasLength(1));
     expect(find.text('Garajım'), findsOneWidget);
     expect(find.text('Toyota Corolla'), findsOneWidget);
     expect(selection.values['owner'], 'vehicle-1');

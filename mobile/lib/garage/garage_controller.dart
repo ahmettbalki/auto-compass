@@ -18,6 +18,7 @@ class GarageController extends ChangeNotifier {
   final String accountId;
   List<Map<String, dynamic>> vehicles = [];
   String? selectedId, error;
+  String? loadError;
   bool loading = true, saving = false;
   bool _disposed = false;
   int _epoch = 0;
@@ -30,6 +31,7 @@ class GarageController extends ChangeNotifier {
     if (account.accountId == accountId) return;
     _epoch++;
     vehicles = [];
+    loadError = null;
     selectedId = null;
     error = null;
     _notify();
@@ -40,6 +42,7 @@ class GarageController extends ChangeNotifier {
     if (account.accountId != accountId) return;
     final epoch = ++_epoch;
     loading = true;
+    loadError = null;
     error = null;
     _notify();
     try {
@@ -54,12 +57,12 @@ class GarageController extends ChangeNotifier {
       }
     } on AccountFailure catch (failure) {
       if (epoch != _epoch || _disposed) return;
-      error = failure.code == 'session_invalid'
+      loadError = failure.code == 'session_invalid'
           ? 'Oturumunuz sona erdi. Lütfen yeniden giriş yapın.'
           : 'Garaj yüklenemedi. Bağlantıyı kontrol edip yeniden deneyin.';
     } catch (_) {
       if (epoch != _epoch || _disposed) return;
-      error = 'Garaj yüklenemedi. Bağlantıyı kontrol edip yeniden deneyin.';
+      loadError = 'Garaj yüklenemedi. Bağlantıyı kontrol edip yeniden deneyin.';
     } finally {
       if (epoch == _epoch && !_disposed) {
         loading = false;
