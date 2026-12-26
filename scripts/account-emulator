@@ -34,15 +34,59 @@ serial=emulator-$port
 device() { "$adb" -s "$serial" "$@"; }
 probe() {
   # Only bound read-only observations. Test actions retain the outer xUnit budget.
-  if [[ $OSTYPE == linux* ]]; then
-    timeout -k 2s 8s "$adb" -s "$serial" "$@" 2>/dev/null
-  else
-    device "$@" 2>/dev/null
-  fi
+  timeout -k 2s 8s "$adb" -s "$serial" "$@" 2>/dev/null
 }
 owns() { device emu avd name 2>/dev/null | tr -d '\r' | grep -Fxq "$ACCOUNT_AVD"; }
+device_failure_state() {
+  if probe shell pidof com.example.auto_compass >/dev/null; then
+    echo "stage: app process alive"
+  else
+    echo "stage: app process absent"
+  fi
+  if probe shell pidof system_server >/dev/null; then
+    echo "stage: system process alive"
+  else
+    echo "stage: system process absent"
+  fi
+  # Read device logs only through a fixed-label filter; never forward raw lines.
+  probe logcat -d -t 2000 -b all -v brief | awk '
+    /com\.example\.auto_compass/ && /am_crash|FATAL EXCEPTION|Fatal signal/ && !crash++ {print "stage: app crash"}
+    /com\.example\.auto_compass/ && /am_kill|has died|Killing/ && !died++ {print "stage: app killed"}
+    /com\.example\.auto_compass/ && /lmkd|lowmemorykiller|low memory/ && !memory++ {print "stage: app low memory"}
+    /system_server/ && /has died|Fatal signal|am_crash/ && !system_crash++ {print "stage: system crash"}
+    /DeadSystemException/ && !dead++ {print "stage: dead system"}
+  '
+}
+host_state() {
+  [[ $OSTYPE == linux* ]] || return 0
+  df -Pm "$ANDROID_AVD_HOME" | awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print "stage: disk MiB " $4}'
+  awk '/^MemAvailable:/ {print "stage: memory MiB " int($2/1024)}' /proc/meminfo
+  if [[ -r /sys/fs/cgroup/memory.events ]]; then
+    awk '$1 == "oom_kill" {print "stage: oom kills " $2}' /sys/fs/cgroup/memory.events
+  fi
+}
 cleanup() {
+  local result=$?
   set +e
+  if (( result != 0 )) && [[ -n ${pid:-} ]]; then
+    host_state || true
+    if [[ -r $ANDROID_AVD_HOME/emulator-stages ]]; then
+      grep -Ex 'stage: emulator (disk full|memory failure|crash|graphics error|kvm error)' "$ANDROID_AVD_HOME/emulator-stages"
+    fi
+    if kill -0 "$pid" 2>/dev/null; then
+      echo "stage: emulator alive"
+      if [[ $(probe get-state | tr -d '\r') == device ]]; then
+        echo "stage: adb online"
+        device_failure_state
+      else
+        echo "stage: adb unavailable"
+      fi
+    else
+      wait "$pid"
+      echo "stage: emulator exit $?"
+      pid=
+    fi
+  fi
   if [[ -n ${build_pid:-} ]]; then wait "$build_pid"; fi
   if [[ -n ${driver:-} ]]; then rm -f -- "$driver"; fi
   if owns; then device emu kill >/dev/null; fi
@@ -109,6 +153,7 @@ Future<void> main() async {
 }
 DART
 echo "stage: build and boot"
+host_state || true
 (
   if flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
     --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false; then
@@ -120,7 +165,18 @@ echo "stage: build and boot"
   fi
 ) &
 build_pid=$!
-"$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 2048 -cores 2 -timezone Europe/Istanbul >/dev/null 2>&1 &
+# Never forward raw emulator output. Only identify known host failure classes.
+"$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 3072 -cores 2 -timezone Europe/Istanbul > >(
+  awk '{
+    line=tolower($0)
+    if (line ~ /no space left|insufficient disk|not enough disk/ && !disk++) print "stage: emulator disk full"
+    if (line ~ /out of memory|cannot allocate memory/ && !mem++) print "stage: emulator memory failure"
+    if (line ~ /segmentation fault|fatal signal|crash detected/ && !crash++) print "stage: emulator crash"
+    if (line ~ /failed to initialize vulkan|vulkan error|egl_bad/ && !gpu++) print "stage: emulator graphics error"
+    if (line ~ /kvm.*failed|failed.*kvm/ && !kvm++) print "stage: emulator kvm error"
+    fflush()
+  }' > "$ANDROID_AVD_HOME/emulator-stages"
+) 2>&1 &
 pid=$!
 echo "stage: wait for device"
 # adbd can reconnect while Android starts. A shell spanning the boot can exit 255.
@@ -167,6 +223,7 @@ done
 echo "stage: await APK"
 wait "$build_pid"
 build_pid=
+host_state || true
 echo "stage: flutter"
 flutter drive --no-pub --debug -d "$serial" --target=integration_test/account_test.dart \
   --driver="$driver" --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk 2>&1 |
