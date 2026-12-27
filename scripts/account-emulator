@@ -25,8 +25,23 @@ if [[ ${1:-} == --check ]]; then
   "$emulator" -accel-check
   exit 0
 fi
-: "${ANDROID_AVD_HOME:?}" "${ACCOUNT_PORT:?}" "${ACCOUNT_CERT:?}" "${ACCOUNT_AVD:?}"
 export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process"
+apk=build/app/outputs/flutter-apk/app-debug.apk
+build_apk() {
+  flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
+    --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false || return $?
+  test -s "$apk"
+}
+if [[ ${1:-} == --build-apk ]]; then
+  cd mobile
+  build_apk
+  exit 0
+fi
+: "${ANDROID_AVD_HOME:?}" "${ACCOUNT_PORT:?}" "${ACCOUNT_CERT:?}" "${ACCOUNT_AVD:?}"
+if [[ ${ACCOUNT_PREBUILT_APK:-0} == 1 && ! -s mobile/$apk ]]; then
+  echo "stage: missing file"
+  exit 1
+fi
 echo "stage: create"
 printf 'no\n' | "$avd" create avd -n "$ACCOUNT_AVD" -k "$image" -d pixel_4
 port=$((5560+2*(RANDOM%40)))
@@ -152,19 +167,15 @@ Future<void> main() async {
   }
 }
 DART
-echo "stage: build and boot"
 host_state || true
-(
-  if flutter build apk --no-pub --debug --target-platform android-x64 -t integration_test/account_test.dart \
-    --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false; then
-    echo "stage: APK built"
-  else
-    rc=$?
-    echo "stage: APK failed"
-    exit "$rc"
-  fi
-) &
-build_pid=$!
+# Full checks build before the timed test. A standalone test builds from source.
+if [[ ${ACCOUNT_PREBUILT_APK:-0} == 1 ]]; then
+  echo "stage: prebuilt APK"
+else
+  echo "stage: build and boot"
+  build_apk &
+  build_pid=$!
+fi
 # Never forward raw emulator output. Only identify known host failure classes.
 "$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 3072 -cores 2 -timezone Europe/Istanbul > >(
   awk '{
@@ -220,13 +231,16 @@ device reverse "tcp:$ACCOUNT_PORT" "tcp:$ACCOUNT_PORT"
 for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
   device shell settings put global "$animation" 0
 done
-echo "stage: await APK"
-wait "$build_pid"
-build_pid=
+if [[ -n ${build_pid:-} ]]; then
+  echo "stage: await APK"
+  wait "$build_pid" || { echo "stage: APK failed"; exit 1; }
+  build_pid=
+  echo "stage: APK built"
+fi
 host_state || true
 echo "stage: flutter"
 flutter drive --no-pub --debug -d "$serial" --target=integration_test/account_test.dart \
-  --driver="$driver" --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk 2>&1 |
+  --driver="$driver" --use-application-binary="$apk" 2>&1 |
   awk '/AC_STEP (launch|register|mail|verify|confirm|second|logout)/ {if (match($0,/AC_STEP (launch|register|mail|verify|confirm|second|logout)/)) print "stage: " substr($0,RSTART+8,RLENGTH-8)}
        /AC_CONFIG_READY/ {print "stage: config ready"}
        /^AC_DRIVER_ERROR [A-Za-z_]+[[:space:]]*$/ {print "stage: driver error " $2}
