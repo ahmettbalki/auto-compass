@@ -1,0 +1,80 @@
+import 'dart:async';
+
+import 'package:auto_compass/account/account_api.dart';
+import 'package:auto_compass/refueling/refueling_api.dart';
+import 'package:auto_compass/refueling/refueling_models.dart';
+
+FuelJson sampleFuel() => {
+  'date': '2026-12-16',
+  'fuelType': 'Benzin',
+  'milliliters': 25000,
+  'amountCents': 125000,
+  'tank': 'unknown',
+};
+
+class FuelFake implements RefuelingApi {
+  @override
+  Uri get baseUri => Uri.parse('https://example.invalid');
+  final rows = <FuelEntry>[];
+  bool fail = false, lose = false;
+  Completer<void>? pending;
+  final sent = <FuelJson>[];
+  final confirmations = <String?>[];
+  @override
+  Future<FuelList> list(String token, String vehicle) async {
+    await pending?.future;
+    if (fail) throw const AccountFailure('network');
+    return FuelList(
+      '2026-12-23',
+      '2026-12-01',
+      48000,
+      rows.where((e) => e.vehicle == vehicle).toList(),
+    );
+  }
+
+  @override
+  Future<FuelEntry> detail(String token, String vehicle, String id) async =>
+      rows.singleWhere((e) => e.vehicle == vehicle && e.id == id);
+  @override
+  Future<FuelResult> preview(
+    String token,
+    String vehicle,
+    FuelJson input,
+  ) async {
+    await pending?.future;
+    return FuelResult(
+      cents: calculated(input),
+      previous: rows
+          .where(
+            (e) =>
+                e.vehicle == vehicle &&
+                e.input['amountCents'] == input['amountCents'],
+          )
+          .firstOrNull,
+    );
+  }
+
+  @override
+  Future<FuelResult> save(
+    String token,
+    String vehicle,
+    FuelJson input,
+    String? separate,
+  ) async {
+    sent.add(input);
+    confirmations.add(separate);
+    await pending?.future;
+    var row = rows
+        .where((e) => e.input['draftId'] == input['draftId'])
+        .firstOrNull;
+    if (row == null) {
+      row = FuelEntry('id-${rows.length}', vehicle, input);
+      rows.insert(0, row);
+    }
+    if (lose) {
+      lose = false;
+      throw const AccountFailure('network');
+    }
+    return FuelResult(saved: row);
+  }
+}
