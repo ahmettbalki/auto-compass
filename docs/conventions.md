@@ -25,6 +25,8 @@ REST ve JSON sözleşmesi /api/v1 altında sürümlenir. API hataları Problem D
 
 ## Known traps
 
+ASP.NET Core `UseStatusCodePages` gövdesi boş hata yanıtlarını biçimlendirir. İstisnaları yakalamaz. Hesap uçlarında yanıt başlamadan oluşan istisnaları ayrı yakala ve güvenli durum koduna dönüştür. İstemciye istisna ayrıntısı veya yığın izi gönderme.
+
 Kaynak: kurulum görüşmesi ve v1.4. Para ve tarih dönüşümünde yukarıdaki kuralları sınır değerlerle test et. Tekrarlanan isteği taslak kimliği ve tekil kısıtla, eşzamanlı yazmayı sürüm denetimiyle koru. OCR ve ses taslağı otomatik kaydetmez. Geçici dosyaları hata dahil her çıkışta temizle. Dar telefon ve geniş tablet düzenlerinde taşma testi çalıştır.
 
 Dart jsonDecode aynı anahtarı tekrar gördüğünde önceki değeri ezer. Tek alanlı yanıtı doğrularken ayrıştırma sırasında alan sayısını denetle. Kaynak: 0001, M-1.

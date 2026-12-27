@@ -6,7 +6,11 @@ Her kabul kriteri planda en az bir testle eşleşir. Testler yalnız durum kodun
 
 ## Frameworks & layout
 
-backend/tests altında xUnit, mobile/test altında Flutter birim ve widget testleri yer alır. Category=Integration tam profilde Testcontainers ile PostgreSQL 18 ve geçici HTTPS sunucusunu başlatır. mobile/live_test içindeki gerçek ağ testi Flutter ekranını bağlı ve kesik durumda sınar. Fiziksel cihaz gerektirmez. İş modülleri eklendikçe ArchUnitNET, ürün yolculukları eklendikçe integration_test kullanılacak. Test adı davranışı açıklar. Yerel adımlar [geliştirme rehberinde](development.md).
+Koşucu test APK'sını geçici emülatör açılırken derler. Android açılışını `sys.boot_completed` ile doğrular ve cihaz adının bu koşuya ait olduğunu kontrol eder. `flutter drive` hazır APK'yı kullanır. Sürücü yalnız başarılı testin gönderdiği `accountJourney` sonucunu kabul eder. ADB hazır olma sorguları hesap işlemlerini tekrarlamaz.
+
+AccountJourneyTests, Category=Integration altında tek başına çalışır. Dinamik yerel HTTPS portunu yalnızca kendisinin oluşturduğu Android cihazına yönlendirir. Test posta kutusu bu geçici sunucudadır. Flutter integration_test kayıt, kullanıcı onayı, giriş, güvenli depodan yeniden açılış ve çıkışı sınar. İkinci oturum bağımsız bir API isteğiyle yenilenir. Yeniden açılış uygulama ağacını ve denetleyiciyi yeniden oluşturur. İşletim sistemi sürecini öldürmez. On dakikalık üst sınır PostgreSQL başlangıcını da kapsar. Test sunucusunun açık sertifikasına yalnız o testin istemcisi güvenir.
+
+backend/tests altında xUnit, mobile/test altında Flutter birim ve widget testleri yer alır. Category=Integration tam profilde Testcontainers ile PostgreSQL 18 ve geçici HTTPS sunucusunu başlatır. mobile/live_test içindeki gerçek ağ testi Flutter ekranını bağlı ve kesik durumda sınar. Fiziksel cihaz gerektirmez. ArchUnitNET modül sınırlarını, integration_test mobil kullanıcı yolculuğunu sınar. Test adı davranışı açıklar. Yerel adımlar [geliştirme rehberinde](development.md).
 
 Flutter Integration Test için tek bir koşucu geçici veritabanını, API'yi, uygulamayı ve gerekli başsız emülatörleri başlatır. Tek çalışan kullanır. Başarı, hata ve zaman aşımında kendi kaynaklarını temizler ve asıl çıkış kodunu korur. Test derlemesinde ve test aracında animasyonlar kapatılır. Sabit saat, saat dilimi, tr-TR, sabit tohum ve sahte OCR, ses ve bildirim hizmetleri kullanılır.
 

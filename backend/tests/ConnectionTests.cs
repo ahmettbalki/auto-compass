@@ -23,6 +23,21 @@ public sealed class ConnectionTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Development", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("Test", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("Staging", HttpStatusCode.NotFound)]
+    public async Task ReadinessIsAvailableOnlyInDevelopmentAndTest(
+        string environment, HttpStatusCode expected)
+    {
+        using var certificate = CreateCertificate();
+        await using var app = CreateApi(environment, certificate, null);
+        await app.StartAsync();
+        using var client = Connect(app, certificate);
+        using var response = await client.GetAsync(Readiness.Path);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task EmptyDatabaseReachesFlutter()
     {
