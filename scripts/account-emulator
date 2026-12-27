@@ -44,8 +44,19 @@ if [[ ${ACCOUNT_PREBUILT_APK:-0} == 1 && ! -s mobile/$apk ]]; then
 fi
 echo "stage: create"
 printf 'no\n' | "$avd" create avd -n "$ACCOUNT_AVD" -k "$image" -d pixel_4
-port=$((5560+2*(RANDOM%40)))
-serial=emulator-$port
+# Start adb before the AVD. Its startup scan covers odd ports 5555..5585.
+# Select the paired console port without attaching to an existing device.
+"$adb" start-server
+devices=$("$adb" devices | tr -d '\r')
+for ((port=5554; port<=5584; port+=2)); do
+  serial=emulator-$port
+  if ! grep -q "^$serial[[:space:]]" <<< "$devices"; then break; fi
+done
+if (( port > 5584 )); then
+  echo "stage: no free emulator port"
+  exit 1
+fi
+echo "stage: console port $port"
 device() { "$adb" -s "$serial" "$@"; }
 probe() {
   # Only bound read-only observations. Test actions retain the outer xUnit budget.
@@ -176,8 +187,14 @@ else
   build_apk &
   build_pid=$!
 fi
+graphics=(-gpu software)
+if [[ $OSTYPE == linux* ]]; then
+  # Keep the headless runner on one GLES backend across host GPU changes.
+  graphics=(-gpu swiftshader -feature -Vulkan)
+  echo "stage: swiftshader GLES"
+fi
 # Never forward raw emulator output. Only identify known host failure classes.
-"$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -memory 3072 -cores 2 -timezone Europe/Istanbul > >(
+"$emulator" -avd "$ACCOUNT_AVD" -port "$port" -no-window -no-snapshot -no-audio -no-boot-anim "${graphics[@]}" -memory 3072 -cores 2 -timezone Europe/Istanbul > >(
   awk '{
     line=tolower($0)
     if (line ~ /no space left|insufficient disk|not enough disk/ && !disk++) print "stage: emulator disk full"
