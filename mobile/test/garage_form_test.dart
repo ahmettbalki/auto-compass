@@ -41,6 +41,8 @@ void main() {
     expect(find.textContaining('1886 ile'), findsOneWidget);
     expect(find.text('Araç bilgileri'), findsOneWidget);
     await t.enterText(find.widgetWithText(TextFormField, 'Model yılı'), '2020');
+    await t.pumpAndSettle();
+    expect(find.textContaining('1886 ile'), findsNothing);
     await t.ensureVisible(find.text('Alış bilgilerine geç'));
     await t.tap(find.text('Alış bilgilerine geç'));
     await t.pump();
@@ -78,6 +80,14 @@ void main() {
     await t.tap(find.text('Aracı kaydet'));
     await t.pump();
     expect(find.textContaining('geçerli bir alış tarihi'), findsOneWidget);
+    expect(find.textContaining('TL tutarı girin'), findsNothing);
+    expect(find.textContaining('tam kilometre girin'), findsNothing);
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Alış tarihi (YYYY-AA-GG)'),
+      '2020-02-29',
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('alış tarihi girin'), findsNothing);
     expect(saved, 0);
   });
 

@@ -76,6 +76,7 @@ class _VehicleFormState extends State<VehicleForm> {
         errorMaxLines: 6,
         border: const OutlineInputBorder(),
       ),
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       validator: validate,
     ),
   );
