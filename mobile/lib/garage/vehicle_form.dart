@@ -73,6 +73,7 @@ class _VehicleFormState extends State<VehicleForm> {
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
         labelText: label,
+        errorMaxLines: 6,
         border: const OutlineInputBorder(),
       ),
       validator: validate,

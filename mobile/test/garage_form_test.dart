@@ -1,4 +1,5 @@
 import 'package:auto_compass/garage/vehicle_form.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,11 +45,22 @@ void main() {
     await t.tap(find.text('Alış bilgilerine geç'));
     await t.pump();
     expect(find.text('Alış bilgileri'), findsOneWidget);
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpAndSettle();
     await t.tap(find.text('Aracı kaydet'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(find.textContaining('alış tarihi girin'), findsOneWidget);
     expect(find.textContaining('TL tutarı girin'), findsOneWidget);
     expect(find.textContaining('tam kilometre girin'), findsOneWidget);
+    for (final message in ['alış tarihi girin', 'TL tutarı girin']) {
+      final paragraph = t.renderObject<RenderParagraph>(
+        find.textContaining(message),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: message);
+    }
     expect(saved, 0);
     await t.enterText(
       find.widgetWithText(TextFormField, 'Alış tarihi (YYYY-AA-GG)'),
