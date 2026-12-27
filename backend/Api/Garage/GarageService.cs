@@ -19,8 +19,14 @@ public sealed record VehicleView(
 
 public sealed record GarageCreateResult(VehicleView? Vehicle, string? Error, bool Created);
 
-public sealed class GarageService(GarageDbContext db, TimeProvider clock)
+public sealed class GarageService(GarageDbContext db, TimeProvider clock) : IVehiclePurchaseReader
 {
+    public Task<VehiclePurchase?> ReadAsync(Guid accountId, Guid vehicleId, CancellationToken ct) =>
+        db.Vehicles.AsNoTracking()
+            .Where(v => v.Id == vehicleId && v.AccountId == accountId)
+            .Select(v => new VehiclePurchase(v.Purchase.PurchasedOn, v.Purchase.Odometer))
+            .SingleOrDefaultAsync(ct);
+
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 
     private static string? Clean(string? value) => value?.Trim();

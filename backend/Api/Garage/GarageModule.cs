@@ -12,6 +12,7 @@ public static class GarageModule
         var connection = builder.Configuration.GetConnectionString("App");
         builder.Services.AddDbContext<GarageDbContext>(options => options.UseNpgsql(connection));
         builder.Services.AddScoped<GarageService>();
+        builder.Services.AddScoped<IVehiclePurchaseReader>(sp => sp.GetRequiredService<GarageService>());
         builder.Services.AddRateLimiter(options => options.AddPolicy("garage", context =>
             RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1) })));
