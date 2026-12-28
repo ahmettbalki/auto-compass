@@ -16,6 +16,20 @@ HTTPS posta adaptörü VerificationDelivery__Endpoint, VerificationDelivery__Bea
 
 Aynı PostgreSQL 18 bağlantısına Identity ve Garage geçişlerini ayrı ayrı uygula. Garage için `dotnet ef database update --project backend/Api --startup-project backend/Api --context GarageDbContext` kullan. Uygulama sürecinin geçiş yetkisine ihtiyaç duymaması için canlı ortamda bunu ayrı dağıtım hesabıyla çalıştır. `/api/v1/garage/vehicles` okuma ve kayıt işlemleri HTTPS ve geçerli cihaz oturumu ister. Kayıtta `requestId` aynı form denemesinde korunur; alış bedeli JSON'da kuruş cinsinden `priceCents` tam sayısıdır. Seçili araç yalnız cihazda saklanır.
 
+## Yakıt dolumu hizmeti
+
+`ConnectionStrings__App` ile aynı PostgreSQL 18 veritabanını hedefle. Dağıtım hesabıyla depo kökünden sırasıyla çalıştır.
+
+```bash
+dotnet ef database update --project backend/Api --startup-project backend/Api --context IdentityDbContext
+dotnet ef database update --project backend/Api --startup-project backend/Api --context GarageDbContext
+dotnet ef database update --project backend/Api --startup-project backend/Api --context TransactionsDbContext
+```
+
+HTTPS ve cihaz oturumu gerektiren temel yol `/api/v1/transactions/vehicles/{vehicle}/refuelings`. Bu yolda `GET` listeyi, `GET /{id}` tek dolumu döndürür. `POST /preview` girdiyi denetler. `POST` gövdesinde aynı girdiyi `input` alanında gönder. Yalnız açık ayrı alım onayında `separateFrom` alanına gösterilen önceki kaydın kimliğini koy. Eşleşme değişirse `duplicate_changed` yanıtındaki güncel ön kontrolü göster.
+
+`date` Türkiye takviminde YYYY-AA-GG biçimindedir. `milliliters`, `amountCents` ve isteğe bağlı `unitPriceTenThousandths` sırasıyla mililitre, kuruş ve TL/L değerinin on binde biri cinsinden tam sayılardır. `calculatedCents` büyük değerleri korumak için metin olarak döner. Ödeme için kullanıcının onayladığı `amountCents` geçerlidir.
+
 ## Otomatik doğrulama
 
 Git Bash veya Linux kabuğunda depo kökünden çalış. global.json için .NET SDK 10.0.405, Flutter 3.50.3 stable (Dart 3.14.3) ve tam profilde Linux konteynerlerini çalıştıran Docker gerekir. İlk koşuda NuGet, pub.dev, Flutter eserleri ve konteyner kayıt deposuna erişim gerekir. Windows'ta Docker Desktop'ı aç, docker info ile Linux motorunu doğrula. DOCKER_HOST değerini elle değiştirmeden Testcontainers'ın yerel bağlantıyı algılamasına izin ver.
