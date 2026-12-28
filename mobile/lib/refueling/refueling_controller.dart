@@ -63,15 +63,14 @@ class RefuelingController extends ChangeNotifier {
     } catch (e) {
       if (ended) return;
       final code = e is AccountFailure ? e.code : 'network';
-      if (saving &&
-          !const {
-            'invalid_odometer',
-            'invalid_date',
-            'invalid_request',
-            'draft_conflict',
-            'not_found',
-          }.contains(code)) {
-        uncertain = true;
+      if (saving) {
+        uncertain = !const {
+          'invalid_odometer',
+          'invalid_date',
+          'invalid_request',
+          'draft_conflict',
+          'not_found',
+        }.contains(code);
       }
       error = switch (code) {
         'invalid_odometer' => 'Kilometre alıştan ve önceki sayaçtan düşük, sonraki sayaçtan yüksek olamaz.',

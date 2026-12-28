@@ -19,6 +19,7 @@ class FuelFake implements RefuelingApi {
   bool fail = false, lose = false;
   Completer<void>? pending;
   final sent = <FuelJson>[];
+  final saveErrors = <String>[];
   final confirmations = <String?>[];
   @override
   Future<FuelList> list(String token, String vehicle) async {
@@ -64,6 +65,7 @@ class FuelFake implements RefuelingApi {
     sent.add(input);
     confirmations.add(separate);
     await pending?.future;
+    if (saveErrors.isNotEmpty) throw AccountFailure(saveErrors.removeAt(0));
     var row = rows
         .where((e) => e.input['draftId'] == input['draftId'])
         .firstOrNull;

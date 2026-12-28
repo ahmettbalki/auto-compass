@@ -9,6 +9,32 @@ import 'refueling_fakes.dart';
 
 void main() {
   test(
+    'definitive rejection unlocks the same draft after a lost request',
+    () async {
+      final api = FuelFake()
+        ..saveErrors.addAll(['network', 'invalid_odometer']);
+      final c = RefuelingController(await signedInGarageAccount(), api, 'clio');
+      await c.load();
+      c.begin();
+      final draft = c.draftId;
+      await c.check({...sampleFuel(), 'odometer': 48100});
+      await c.confirm();
+      expect(c.uncertain, isTrue);
+      await c.confirm();
+      expect(c.uncertain, isFalse);
+      expect(c.error, contains('Kilometre'));
+      expect(api.sent.last, same(api.sent.first));
+      expect(api.rows, isEmpty);
+      c.edit();
+      expect(c.preview, isNull);
+      expect(c.input!['odometer'], 48100);
+      await c.check({...c.input!, 'odometer': 48200});
+      await c.confirm();
+      expect(api.rows.single.input['draftId'], draft);
+      expect(api.rows.single.input['odometer'], 48200);
+    },
+  );
+  test(
     'refresh preserves rows and a second device cannot redirect a draft',
     () async {
       final api = FuelFake()..fail = true;
