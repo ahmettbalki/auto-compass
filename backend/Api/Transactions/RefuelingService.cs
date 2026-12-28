@@ -12,6 +12,8 @@ public sealed record RefuelingResult(string? Error = null, RefuelingPreview? Pre
 public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseReader garage, TimeProvider clock,
     IDataProtectionProvider protection)
 {
+    // Allows for JSON escaping of all 160 text characters and Data Protection overhead.
+    private const int MaxConfirmationTokenLength = 2048;
     private readonly IDataProtector confirmations = protection.CreateProtector("Transactions.Refueling.Separate.v1");
 
     private bool Matches(string? token, string binding)
@@ -62,7 +64,8 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         var save = confirmation is not null;
         var purchase = await garage.ReadAsync(owner, vehicle, ct);
         if (purchase is null) return new("not_found");
-        if (raw is null) return new("invalid_request");
+        if (raw is null || confirmation?.ConfirmationToken is { Length: > MaxConfirmationTokenLength })
+            return new("invalid_request");
         var input = RefuelingRules.Clean(raw);
         if (RefuelingRules.Validate(input, purchase.PurchasedOn, RefuelingRules.Today(clock)) is { } error)
             return new(error);

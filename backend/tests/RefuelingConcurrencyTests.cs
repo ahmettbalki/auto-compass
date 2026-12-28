@@ -93,6 +93,41 @@ public sealed class RefuelingConcurrencyTests(RefuelingFixture fixture)
     }
 
     [Fact]
+    public async Task ConfirmationLengthIsCheckedBeforeStartingTheWriteTransaction()
+    {
+        var vehicle = await fixture.Vehicle(owner);
+        var input = Input() with
+        {
+            FuelType = new string('Ş', 40), Station = new string('İ', 120),
+            Milliliters = 999999999999, AmountCents = 999999999999999999,
+            UnitPriceTenThousandths = 999999999999, Odometer = long.MaxValue, Tank = "unknown"
+        };
+        var previous = (await Save(vehicle, input)).Saved!;
+        var next = input with { DraftId = Guid.CreateVersion7() };
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var service = new RefuelingService(db, new GarageService(garage, new GarageClock()), new GarageClock(), fixture.Protection);
+
+        // A second BeginTransaction on this context would throw before the rejection.
+        await using (var guard = await db.Database.BeginTransactionAsync())
+        {
+            var oversized = new RefuelingConfirmation(next, previous.Id, new string('A', 2049));
+            var rejected = await service.SaveAsync(owner, vehicle, oversized, default);
+            Assert.Equal("invalid_request", rejected.Error);
+            Assert.Null(rejected.Preview);
+            Assert.Null(rejected.Saved);
+        }
+
+        var atLimit = await Save(vehicle, next, previous.Id, new string('A', 2048));
+        Assert.Equal("duplicate_changed", atLimit.Error);
+        Assert.Equal(1, await db.Payments.CountAsync(x => x.VehicleId == vehicle));
+        var token = Assert.IsType<string>(atLimit.Preview!.ConfirmationToken);
+        Assert.InRange(token.Length, 1, 2048);
+        Assert.True((await Save(vehicle, next, previous.Id, token)).Created);
+        Assert.Equal(2, await db.Payments.CountAsync(x => x.VehicleId == vehicle));
+    }
+
+    [Fact]
     public async Task NeighborBoundsIgnoreSameDayAndMissingReadings()
     {
         var vehicle = await fixture.Vehicle(owner);
