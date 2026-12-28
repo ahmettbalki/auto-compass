@@ -47,7 +47,87 @@ Future<AccountController> showFuel(WidgetTester t, FuelFake fuel) async {
   return account;
 }
 
+Future<void> fillFuel(
+  WidgetTester t, {
+  List<String> values = const ['16.12.2026', 'Benzin', '25', '1.250,00'],
+}) async {
+  for (final (i, v) in values.indexed) {
+    await t.enterText(find.byType(TextFormField).at(i), v);
+  }
+  await t.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'compare without replacing payment, inspect duplicate and retry once',
+    (t) async {
+      final api = FuelFake();
+      final account = await showFuel(t, api);
+      await fuelTap(t, 'Dolum ekle');
+      await fillFuel(
+        t,
+        values: [
+          '16.12.2026',
+          'Benzin',
+          '1',
+          '50,01',
+          'İNCİ PETROL',
+          '48200',
+          '50,0050',
+        ],
+      );
+      await fuelTap(t, 'Bilinmiyor');
+      await fuelTap(t, 'Tam');
+      await fuelTap(t, 'Kontrol et');
+      expect(find.textContaining('Hesaplanan'), findsNothing);
+      await fuelTap(t, 'Düzenle');
+      await t.enterText(find.byType(TextFormField).at(3), '50,00');
+      await fuelTap(t, 'Kontrol et');
+      expect(find.text('Hesaplanan 50,01 TL'), findsOneWidget);
+      expect(find.text('Ödenen 50,00 TL'), findsOneWidget);
+      api.pending = Completer();
+      api.lose = true;
+      await fuelTap(t, 'Onayla ve kaydet');
+      expect(find.text('İşlem sürüyor…'), findsOneWidget);
+      await fuelTap(t, 'Onayla ve kaydet');
+      expect(api.sent, hasLength(1));
+      api.pending!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Düzenle'), findsNothing);
+      await fuelTap(t, 'Aynı kaydı yeniden dene');
+      expect(api.rows.single.input['amountCents'], 5000);
+      expect(api.sent.first, equals(api.sent.last));
+      await fuelTap(t, '16.12.2026 • Benzin');
+      for (final label in [
+        'Depo • Tam',
+        'Kilometre • 48200',
+        'İstasyon • İNCİ PETROL',
+        'Birim fiyat • 50,0050 TL/L',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await fuelTap(t, 'Listeye dön');
+      for (final cancel in [true, false]) {
+        await fuelTap(t, 'Dolum ekle');
+        await fillFuel(
+          t,
+          values: ['16.12.2026', 'Benzin', '1', '50,00', 'inci petrol'],
+        );
+        await fuelTap(t, 'Kontrol et');
+        expect(find.text('Onayla ve kaydet'), findsNothing);
+        await fuelTap(t, 'Önceki kaydı incele');
+        expect(find.text('Depo • Tam'), findsOneWidget);
+        await fuelTap(t, 'Uyarıya dön');
+        expect(api.rows, hasLength(1));
+        await fuelTap(t, cancel ? 'Vazgeç' : 'Ayrı alım olarak kaydet');
+      }
+      expect(api.confirmations.last, 'id-0');
+      expect(api.rows, hasLength(2));
+      expect(find.text('16.12.2026 • Benzin'), findsNWidgets(2));
+      await t.pumpWidget(const SizedBox());
+      account.dispose();
+    },
+  );
   for (final size in [const Size(360, 800), const Size(900, 1100)]) {
     testWidgets('selected vehicle, load, retry, detail and return at $size', (
       t,

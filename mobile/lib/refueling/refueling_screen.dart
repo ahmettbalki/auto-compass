@@ -6,6 +6,7 @@ import '../account/account_api.dart';
 import '../account/account_controller.dart';
 import 'refueling_api.dart';
 import 'refueling_controller.dart';
+import 'refueling_form.dart';
 import 'refueling_models.dart';
 
 class RefuelingScreen extends StatefulWidget {
@@ -76,11 +77,19 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
               onPressed: c.closeDetail,
               child: Text(c.preview == null ? 'Listeye dön' : 'Uyarıya dön'),
             ),
-          ] else ...[
+          ] else if (c.preview != null)
+            _Confirmation(c)
+          else if (c.draftId != null)
+            RefuelingForm(c)
+          else ...[
             if (c.busy || (list == null && c.error == null))
               const Text('Dolumlar yükleniyor…'),
             if (list != null) ...[
               Text('Güncel kilometre ${list.current} km'),
+              FilledButton(
+                onPressed: c.busy ? null : c.begin,
+                child: const Text('Dolum ekle'),
+              ),
               if (list.rows.isEmpty)
                 const Text('Bu araç için henüz dolum yok.'),
               for (final row in list.rows)
@@ -110,6 +119,69 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
       );
     },
   );
+}
+
+class _Confirmation extends StatelessWidget {
+  const _Confirmation(this.c);
+  final RefuelingController c;
+  @override
+  Widget build(BuildContext context) {
+    final input = c.input!;
+    final previous = c.preview!.previous;
+    final total = c.preview!.cents;
+    final paid = BigInt.from(input['amountCents'] as int);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FuelSummary(input),
+        if (total != null && total != paid) ...[
+          const Divider(),
+          Wrap(
+            spacing: 20,
+            children: [
+              Text('Hesaplanan ${money(total)}'),
+              Text('Ödenen ${money(paid)}'),
+            ],
+          ),
+          Text(
+            'Litre ile birim fiyatın çarpımı ödemeden ${money((total - paid).abs())} ${total > paid ? "fazla" : "az"}. Ödediğiniz tutar kaydedilecek.',
+          ),
+        ],
+        if (previous != null) ...[
+          const Divider(),
+          const Text('Bu dolum daha önce kaydedilmiş olabilir.'),
+          FuelSummary(previous.input),
+          if (!c.uncertain)
+            OutlinedButton(
+              onPressed: c.busy ? null : () => c.open(previous.id),
+              child: const Text('Önceki kaydı incele'),
+            ),
+        ],
+        if (c.busy)
+          Semantics(liveRegion: true, child: const Text('İşlem sürüyor…')),
+        FilledButton(
+          onPressed: c.busy ? null : c.confirm,
+          child: Text(
+            c.uncertain
+                ? 'Aynı kaydı yeniden dene'
+                : previous == null
+                ? 'Onayla ve kaydet'
+                : 'Ayrı alım olarak kaydet',
+          ),
+        ),
+        if (!c.uncertain) ...[
+          OutlinedButton(
+            onPressed: c.busy ? null : c.edit,
+            child: const Text('Düzenle'),
+          ),
+          TextButton(
+            onPressed: c.busy ? null : c.cancel,
+            child: const Text('Vazgeç'),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class FuelSummary extends StatelessWidget {
