@@ -13,6 +13,7 @@ FuelJson sampleFuel() => {
 };
 
 class FuelFake implements RefuelingApi {
+  String today = '2026-12-23';
   @override
   Uri get baseUri => Uri.parse('https://example.invalid');
   final rows = <FuelEntry>[];
@@ -26,7 +27,7 @@ class FuelFake implements RefuelingApi {
     await pending?.future;
     if (fail) throw const AccountFailure('network');
     return FuelList(
-      '2026-12-23',
+      today,
       '2026-12-01',
       48000,
       rows.where((e) => e.vehicle == vehicle).toList(),
@@ -43,6 +44,9 @@ class FuelFake implements RefuelingApi {
     FuelJson input,
   ) async {
     await pending?.future;
+    if ((input['date'] as String).compareTo(today) > 0) {
+      throw const AccountFailure('invalid_date');
+    }
     return FuelResult(
       cents: calculated(input),
       previous: rows

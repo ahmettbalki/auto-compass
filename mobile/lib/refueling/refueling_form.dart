@@ -36,10 +36,9 @@ class _RefuelingFormState extends State<RefuelingForm> {
     if (key == 'date') {
       final d = isoDay(s);
       final list = widget.controller.list!;
-      if (d == null ||
-          d.compareTo(list.purchase) < 0 ||
-          d.compareTo(list.today) > 0) {
-        return '${displayDay(list.purchase)} ile ${displayDay(list.today)} arasında geçerli bir tarih girin.';
+      // The server checks today's upper bound when the form crosses midnight.
+      if (d == null || d.compareTo(list.purchase) < 0) {
+        return '${displayDay(list.purchase)} veya sonrası için geçerli bir tarih girin.';
       }
     } else if (key == 'fuelType' || key == 'station') {
       final max = key == 'fuelType' ? 40 : 120;
@@ -73,6 +72,7 @@ class _RefuelingFormState extends State<RefuelingForm> {
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
         labelText: label,
+        errorText: key == 'date' ? widget.controller.dateError : null,
         errorMaxLines: 8,
         border: const OutlineInputBorder(),
       ),
@@ -80,7 +80,10 @@ class _RefuelingFormState extends State<RefuelingForm> {
       validator: (v) => validate(key, v!.trim()),
       onSaved: (v) => values[key] = v!.trim(),
       onChanged: (_) {
-        if (widget.controller.error != null) widget.controller.edit();
+        if (widget.controller.error != null ||
+            (key == 'date' && widget.controller.dateError != null)) {
+          widget.controller.edit();
+        }
       },
     ),
   );

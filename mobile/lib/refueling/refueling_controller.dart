@@ -17,6 +17,7 @@ class RefuelingController extends ChangeNotifier {
   FuelList? list;
   FuelEntry? detail;
   String? error, draftId, success;
+  String? dateError;
   FuelJson? input;
   FuelResult? preview;
 
@@ -41,6 +42,7 @@ class RefuelingController extends ChangeNotifier {
   }
 
   void _reset() {
+    dateError = null;
     error = null;
     success = null;
     input = null;
@@ -55,6 +57,7 @@ class RefuelingController extends ChangeNotifier {
   }) async {
     if (ended || busy) return;
     busy = true;
+    dateError = null;
     error = null;
     success = null;
     notifyListeners();
@@ -63,6 +66,14 @@ class RefuelingController extends ChangeNotifier {
     } catch (e) {
       if (ended) return;
       final code = e is AccountFailure ? e.code : 'network';
+      if (!saving &&
+          draftId != null &&
+          preview == null &&
+          code == 'invalid_date') {
+        dateError =
+            'Alış günü ile Türkiye’de bugün arasında geçerli bir tarih girin.';
+        return;
+      }
       if (saving) {
         uncertain = !const {
           'invalid_odometer',
@@ -125,6 +136,7 @@ class RefuelingController extends ChangeNotifier {
 
   void edit() {
     if (ended || busy || uncertain) return;
+    dateError = null;
     preview = null;
     error = null;
     notifyListeners();

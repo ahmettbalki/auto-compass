@@ -5,6 +5,35 @@ import 'refueling_flow_test.dart' show showFuel, fuelTap, fillFuel;
 import 'refueling_fakes.dart';
 
 void main() {
+  testWidgets('open draft uses the current server day after midnight', (
+    t,
+  ) async {
+    final api = FuelFake();
+    final account = await showFuel(t, api);
+    await fuelTap(t, 'Dolum ekle');
+    await fillFuel(t);
+    api.today = '2026-12-24';
+    final date = find.byType(TextFormField).first;
+    await t.enterText(date, '25.12.2026');
+    await fuelTap(t, 'Kontrol et');
+    expect(
+      find.descendant(
+        of: date,
+        matching: find.textContaining('Türkiye’de bugün'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Onayla ve kaydet'), findsNothing);
+    await t.enterText(date, '24.12.2026');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Türkiye’de bugün'), findsNothing);
+    await fuelTap(t, 'Kontrol et');
+    expect(find.text('Tarih • 24.12.2026'), findsOneWidget);
+    await fuelTap(t, 'Onayla ve kaydet');
+    expect(api.rows.single.input['date'], api.today);
+    await t.pumpWidget(const SizedBox());
+    account.dispose();
+  });
   testWidgets('cancel, confirm once and inspect optional defaults', (t) async {
     final api = FuelFake();
     final account = await showFuel(t, api);
