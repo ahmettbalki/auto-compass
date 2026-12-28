@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:auto_compass/account/account_api.dart';
 import 'package:auto_compass/refueling/refueling_api.dart';
+import 'package:auto_compass/refueling/refueling_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'refueling_fakes.dart';
@@ -95,7 +96,16 @@ void main() {
       client: transport,
     );
     final input = sampleFuel()..['draftId'] = 'draft';
-    final result = await api.save('secret', 'clio', input, 'previous');
+    final preview = FuelResult.fromJson({
+      'preview': {'confirmationToken': 'bound'},
+    });
+    final result = await api.save(
+      'secret',
+      'clio',
+      input,
+      'previous',
+      preview.confirmationToken,
+    );
     expect(http.uri.path, '/api/v1/transactions/vehicles/clio/refuelings');
     expect(http.method, 'POST');
     expect(http.headers.auth, 'Bearer secret');
@@ -103,6 +113,7 @@ void main() {
     expect(jsonDecode(utf8.decode(http.bytes)), {
       'input': input,
       'separateFrom': 'previous',
+      'confirmationToken': 'bound',
     });
     expect(result.saved!.input, input);
     http.status = 401;

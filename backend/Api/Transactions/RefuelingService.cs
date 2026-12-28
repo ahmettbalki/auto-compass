@@ -1,13 +1,26 @@
 using AutoCompass.Garage;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace AutoCompass.Transactions;
 
 public sealed record RefuelingResult(string? Error = null, RefuelingPreview? Preview = null,
     RefuelingView? Saved = null, bool Created = false);
 
-public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseReader garage, TimeProvider clock)
+public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseReader garage, TimeProvider clock,
+    IDataProtectionProvider protection)
 {
+    private readonly IDataProtector confirmations = protection.CreateProtector("Transactions.Refueling.Separate.v1");
+
+    private bool Matches(string? token, string binding)
+    {
+        if (string.IsNullOrEmpty(token)) return false;
+        try { return confirmations.Unprotect(token) == binding; }
+        catch (CryptographicException) { return false; }
+    }
+
     private IQueryable<Payment> Owned(Guid owner) => db.Payments.AsNoTracking()
         .Include(x => x.Draft).Include(x => x.Refueling).Where(x => x.Draft.AccountId == owner);
 
@@ -38,14 +51,15 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
     }
 
     public Task<RefuelingResult> PreviewAsync(Guid owner, Guid vehicle, RefuelingInput input, CancellationToken ct) =>
-        ProcessAsync(owner, vehicle, input, false, null, ct);
+        ProcessAsync(owner, vehicle, input, null, ct);
 
     public Task<RefuelingResult> SaveAsync(Guid owner, Guid vehicle, RefuelingConfirmation confirmation,
-        CancellationToken ct) => ProcessAsync(owner, vehicle, confirmation.Input, true, confirmation.SeparateFrom, ct);
+        CancellationToken ct) => ProcessAsync(owner, vehicle, confirmation.Input, confirmation, ct);
 
     private async Task<RefuelingResult> ProcessAsync(Guid owner, Guid vehicle, RefuelingInput raw,
-        bool save, Guid? separateFrom, CancellationToken ct)
+        RefuelingConfirmation? confirmation, CancellationToken ct)
     {
+        var save = confirmation is not null;
         var purchase = await garage.ReadAsync(owner, vehicle, ct);
         if (purchase is null) return new("not_found");
         if (raw is null) return new("invalid_request");
@@ -88,9 +102,13 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         var match = await rows.Where(x => x.Date == input.Date && x.Amount == amount &&
             x.Refueling.Liters == liters && x.Refueling.StationKey == key)
             .OrderByDescending(x => x.Sequence).FirstOrDefaultAsync(ct);
-        var preview = new RefuelingPreview(RefuelingRules.CalculatedCents(input), match is null ? null : View(match));
-        if (!save) return new(Preview: preview);
-        if (match?.Id != separateFrom) return new("duplicate_changed", preview);
+        var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id });
+        RefuelingPreview Preview() => new(RefuelingRules.CalculatedCents(input), match is null ? null : View(match),
+            binding is null ? null : confirmations.Protect(binding));
+        if (confirmation is null) return new(Preview: Preview());
+        if (match?.Id != confirmation.SeparateFrom ||
+            (binding is null ? confirmation.ConfirmationToken is not null : !Matches(confirmation.ConfirmationToken, binding)))
+            return new("duplicate_changed", Preview());
 
         var payment = new Payment
         {

@@ -76,7 +76,8 @@ class FuelList {
 }
 
 class FuelResult {
-  FuelResult({this.saved, this.previous, this.cents});
+  FuelResult({this.saved, this.previous, this.cents, this.confirmationToken});
+  final String? confirmationToken;
   final FuelEntry? saved, previous;
   final BigInt? cents;
   factory FuelResult.fromJson(FuelJson data) {
@@ -84,6 +85,7 @@ class FuelResult {
     final previous = preview?['previous'];
     final cents = preview?['calculatedCents'];
     return FuelResult(
+      confirmationToken: preview?['confirmationToken'] as String?,
       saved: data['saved'] == null ? null : FuelEntry.fromJson(data['saved']),
       previous: previous == null ? null : FuelEntry.fromJson(previous),
       cents: cents == null ? null : BigInt.parse(cents),

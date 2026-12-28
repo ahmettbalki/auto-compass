@@ -122,6 +122,7 @@ void main() {
         await fuelTap(t, cancel ? 'Vazgeç' : 'Ayrı alım olarak kaydet');
       }
       expect(api.confirmations.last, 'id-0');
+      expect(api.tokens.last, 'bound');
       expect(api.rows, hasLength(2));
       expect(find.text('16.12.2026 • Benzin'), findsNWidgets(2));
       await t.pumpWidget(const SizedBox());

@@ -26,7 +26,9 @@ dotnet ef database update --project backend/Api --startup-project backend/Api --
 dotnet ef database update --project backend/Api --startup-project backend/Api --context TransactionsDbContext
 ```
 
-HTTPS ve cihaz oturumu gerektiren temel yol `/api/v1/transactions/vehicles/{vehicle}/refuelings`. Bu yolda `GET` listeyi, `GET /{id}` tek dolumu döndürür. `POST /preview` girdiyi denetler. `POST` gövdesinde aynı girdiyi `input` alanında gönder. Yalnız açık ayrı alım onayında `separateFrom` alanına gösterilen önceki kaydın kimliğini koy. Eşleşme değişirse `duplicate_changed` yanıtındaki güncel ön kontrolü göster.
+HTTPS ve cihaz oturumu gerektiren temel yol `/api/v1/transactions/vehicles/{vehicle}/refuelings`. Bu yolda `GET` listeyi, `GET /{id}` tek dolumu döndürür. `POST /preview` girdiyi denetler. `POST` gövdesinde aynı girdiyi `input` alanında gönder.
+
+Yalnız açık ayrı alım onayında `separateFrom` alanına gösterilen önceki kaydın kimliğini, `confirmationToken` alanına aynı ön kontrolden dönen belirteci koy. Sunucu Data Protection ile korunan belirteci hesap, araç, taslak kimliği, normalleştirilmiş girdiler ve son eşleşme üzerinden doğrular. `duplicate_changed` yanıtında güncel ön kontrolü göster ve yeniden onay al. Yanıt kaybolursa aynı isteği değiştirmeden tekrarla.
 
 `date` Türkiye takviminde YYYY-AA-GG biçimindedir. `milliliters`, `amountCents` ve isteğe bağlı `unitPriceTenThousandths` sırasıyla mililitre, kuruş ve TL/L değerinin on binde biri cinsinden tam sayılardır. `calculatedCents` büyük değerleri korumak için metin olarak döner. Ödeme için kullanıcının onayladığı `amountCents` geçerlidir.
 

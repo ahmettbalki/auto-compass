@@ -1,5 +1,6 @@
 using AutoCompass.Garage;
 using AutoCompass.Transactions;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using Testcontainers.PostgreSql;
@@ -10,6 +11,7 @@ public sealed class RefuelingCollection : ICollectionFixture<RefuelingFixture> {
 
 public sealed class RefuelingFixture : IAsyncLifetime
 {
+    public IDataProtectionProvider Protection { get; } = new EphemeralDataProtectionProvider();
     private readonly PostgreSqlContainer database = new PostgreSqlBuilder("postgres:18")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(24))).Build();
     public TransactionsDbContext Open() => new(new DbContextOptionsBuilder<TransactionsDbContext>()

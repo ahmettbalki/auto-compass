@@ -26,11 +26,16 @@ class RefuelingApi {
     String vehicle,
     FuelJson input,
     String? separate,
+    String? confirmationToken,
   ) async => FuelResult.fromJson(
     await _send(
       token,
       vehicle,
-      body: {'input': input, 'separateFrom': separate},
+      body: {
+        'input': input,
+        'separateFrom': separate,
+        'confirmationToken': ?confirmationToken,
+      },
     ),
   );
 

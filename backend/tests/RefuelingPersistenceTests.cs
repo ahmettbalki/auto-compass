@@ -37,7 +37,7 @@ public sealed class RefuelingPersistenceTests(RefuelingFixture fixture)
         var input = new RefuelingInput(Guid.CreateVersion7(), new(2026, 12, 16), "Benzin", 25000, 125000);
         await using (var db = fixture.Open())
         {
-            var service = new RefuelingService(db, reader, new GarageClock());
+            var service = new RefuelingService(db, reader, new GarageClock(), fixture.Protection);
             Assert.Equal(48000, (await service.ListAsync(owner, vehicle, default))!.CurrentOdometer);
             Assert.NotNull((await service.PreviewAsync(owner, vehicle, input, default)).Preview);
             Assert.Equal("invalid_volume", (await service.SaveAsync(owner, vehicle,
@@ -59,7 +59,7 @@ public sealed class RefuelingPersistenceTests(RefuelingFixture fixture)
             Assert.True((await service.SaveAsync(owner, vehicle, new(sameDay), default)).Created);
         }
         await using var reopened = fixture.Open();
-        var read = new RefuelingService(reopened, reader, new GarageClock());
+        var read = new RefuelingService(reopened, reader, new GarageClock(), fixture.Protection);
         var list = (await read.ListAsync(owner, vehicle, default))!;
         Assert.Equal(3, list.Items.Count);
         Assert.Equal("full", list.Items[0].Input.Tank);
@@ -85,7 +85,7 @@ public sealed class RefuelingPersistenceTests(RefuelingFixture fixture)
             """);
         try
         {
-            var service = new RefuelingService(db, new GarageService(garage, new GarageClock()), new GarageClock());
+            var service = new RefuelingService(db, new GarageService(garage, new GarageClock()), new GarageClock(), fixture.Protection);
             var bad = new RefuelingInput(Guid.CreateVersion7(), new(2026, 12, 16), "FailTest", 1, 1);
             var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
                 service.SaveAsync(owner, vehicle, new(bad), default));

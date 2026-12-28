@@ -162,10 +162,16 @@ class RefuelingController extends ChangeNotifier {
   Future<void> confirm() async {
     final data = input;
     if (data == null || preview == null || detail != null) return;
-    final previous = preview!.previous?.id;
+    final checked = preview!;
     await _run(() async {
       final result = await account.authorized(
-        (t) => api.save(t, vehicle, data, previous),
+        (t) => api.save(
+          t,
+          vehicle,
+          data,
+          checked.previous?.id,
+          checked.confirmationToken,
+        ),
       );
       if (ended) return;
       if (result.saved == null && result.previous == null) {

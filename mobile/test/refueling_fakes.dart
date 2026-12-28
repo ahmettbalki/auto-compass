@@ -22,6 +22,7 @@ class FuelFake implements RefuelingApi {
   final sent = <FuelJson>[];
   final saveErrors = <String>[];
   final confirmations = <String?>[];
+  final tokens = <String?>[];
   @override
   Future<FuelList> list(String token, String vehicle) async {
     await pending?.future;
@@ -48,6 +49,14 @@ class FuelFake implements RefuelingApi {
       throw const AccountFailure('invalid_date');
     }
     return FuelResult(
+      confirmationToken:
+          rows.any(
+            (e) =>
+                e.vehicle == vehicle &&
+                e.input['amountCents'] == input['amountCents'],
+          )
+          ? 'bound'
+          : null,
       cents: calculated(input),
       previous: rows
           .where(
@@ -65,9 +74,11 @@ class FuelFake implements RefuelingApi {
     String vehicle,
     FuelJson input,
     String? separate,
+    String? confirmationToken,
   ) async {
     sent.add(input);
     confirmations.add(separate);
+    tokens.add(confirmationToken);
     await pending?.future;
     if (saveErrors.isNotEmpty) throw AccountFailure(saveErrors.removeAt(0));
     var row = rows
