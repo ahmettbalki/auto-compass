@@ -1,0 +1,140 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../account/account_api.dart';
+import '../account/account_controller.dart';
+import 'refueling_api.dart';
+import 'refueling_controller.dart';
+import 'refueling_models.dart';
+
+class RefuelingScreen extends StatefulWidget {
+  const RefuelingScreen({
+    super.key,
+    required this.account,
+    required this.vehicle,
+    required this.name,
+    required this.onBack,
+    this.api,
+  });
+  final AccountController account;
+  final String vehicle, name;
+  final VoidCallback onBack;
+  final RefuelingApi? api;
+
+  @override
+  State<RefuelingScreen> createState() => _RefuelingScreenState();
+}
+
+class _RefuelingScreenState extends State<RefuelingScreen> {
+  late final c = RefuelingController(
+    widget.account,
+    widget.api ??
+        RefuelingApi(
+          widget.account.api.baseUri,
+          client: AccountApi.clientFor(widget.account.api),
+        ),
+    widget.vehicle,
+  );
+  @override
+  void initState() {
+    super.initState();
+    scheduleMicrotask(c.load);
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: c,
+    builder: (context, _) {
+      if (c.ended) return const SizedBox.shrink();
+      final list = c.list;
+      final detail = c.detail;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              '${widget.name} • Dolumlar',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (c.error case final error?)
+            Semantics(liveRegion: true, child: Text(error)),
+          if (c.success case final success?)
+            Semantics(liveRegion: true, child: Text(success)),
+          if (detail != null) ...[
+            FuelSummary(detail.input),
+            OutlinedButton(
+              onPressed: c.closeDetail,
+              child: Text(c.preview == null ? 'Listeye dön' : 'Uyarıya dön'),
+            ),
+          ] else ...[
+            if (c.busy || (list == null && c.error == null))
+              const Text('Dolumlar yükleniyor…'),
+            if (list != null) ...[
+              Text('Güncel kilometre ${list.current} km'),
+              if (list.rows.isEmpty)
+                const Text('Bu araç için henüz dolum yok.'),
+              for (final row in list.rows)
+                ListTile(
+                  title: Text(
+                    '${displayDay(row.input['date'])} • ${row.input['fuelType']}',
+                  ),
+                  subtitle: Text(
+                    '${decimalText(row.input['milliliters'], 3)} L • ${money(row.input['amountCents'])}',
+                  ),
+                  onTap: c.busy ? null : () => c.open(row.id),
+                ),
+            ],
+            if (list != null || c.error != null)
+              OutlinedButton(
+                onPressed: c.busy ? null : c.load,
+                child: Text(
+                  c.error == null ? 'Dolumları yenile' : 'Yeniden dene',
+                ),
+              ),
+            TextButton(
+              onPressed: widget.onBack,
+              child: const Text('Garaja dön'),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+class FuelSummary extends StatelessWidget {
+  const FuelSummary(this.input, {super.key});
+  final FuelJson input;
+  @override
+  Widget build(BuildContext context) {
+    final tank = switch (input['tank']) {
+      'full' => 'Tam',
+      'partial' => 'Kısmi',
+      _ => 'Bilinmiyor',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tarih • ${displayDay(input['date'])}'),
+        Text('Yakıt • ${input['fuelType']}'),
+        Text('Litre • ${decimalText(input['milliliters'], 3)} L'),
+        Text('Ödenen • ${money(input['amountCents'])}'),
+        Text('İstasyon • ${input['station'] ?? 'Girilmedi'}'),
+        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
+        if (input['unitPriceTenThousandths'] case final price?)
+          Text('Birim fiyat • ${decimalText(price, 4)} TL/L'),
+        Text('Depo • $tank'),
+      ],
+    );
+  }
+}
