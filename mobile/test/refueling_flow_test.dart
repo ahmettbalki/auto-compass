@@ -30,13 +30,22 @@ Future<AccountController> showFuel(WidgetTester t, FuelFake fuel) async {
     });
   await t.pumpWidget(
     MaterialApp(
+      theme: ThemeData(colorSchemeSeed: const Color(0xff075c56)),
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: GarageHost(
-            account: account,
-            api: garage,
-            selection: GarageMemorySelection(),
-            refuelingApi: fuel,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 416),
+                child: GarageHost(
+                  account: account,
+                  api: garage,
+                  selection: GarageMemorySelection(),
+                  refuelingApi: fuel,
+                ),
+              ),
+            ),
           ),
         ),
       ),
