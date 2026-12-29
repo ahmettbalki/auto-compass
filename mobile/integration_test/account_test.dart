@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,35 @@ import 'package:auto_compass/main.dart' as app;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _JourneyApi extends AccountApi {
+  _JourneyApi(super.baseUri, {required super.client});
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String action,
+    Map<String, Object?> body, {
+    String? access,
+  }) async {
+    if (action != 'register') return super.post(action, body, access: access);
+    debugPrint('AC_REG sent');
+    try {
+      final result = await super.post(action, body, access: access);
+      debugPrint('AC_REG accepted');
+      return result;
+    } catch (error) {
+      final outcome = switch (error) {
+        TimeoutException() => 'timeout',
+        HandshakeException() => 'tls',
+        SocketException() => 'socket',
+        AccountFailure() => 'rejected',
+        _ => 'unexpected',
+      };
+      debugPrint('AC_REG $outcome');
+      rethrow;
+    }
+  }
+}
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +64,7 @@ void main() {
       );
     final client = HttpClient(context: trust);
     addTearDown(() => client.close(force: true));
-    final api = AccountApi(address, client: client);
+    final api = _JourneyApi(address, client: client);
     const email = 'journey@example.com';
     final credentials = {'email': email, 'password': 'device test phrase 42'};
     Future<void> waitFor(Finder target) async {
@@ -66,7 +96,20 @@ void main() {
     await t.tap(find.text('Hesap oluştur'));
     await t.pumpAndSettle();
     await submit();
-    await waitFor(find.text('Yeniden gönder'));
+    try {
+      await waitFor(find.text('Yeniden gönder'));
+    } catch (_) {
+      if (find.text('Giriş yap').evaluate().isNotEmpty) {
+        debugPrint('AC_REG login');
+      } else if (find.byType(LinearProgressIndicator).evaluate().isNotEmpty) {
+        debugPrint('AC_REG busy');
+      } else if (find.byType(TextFormField).evaluate().isNotEmpty) {
+        debugPrint('AC_REG form');
+      } else {
+        debugPrint('AC_REG other');
+      }
+      rethrow;
+    }
     debugPrint('AC_STEP mail');
     final request = await client.getUrl(address.resolve('/test/mail'));
     final response = await request.close();

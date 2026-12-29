@@ -259,6 +259,11 @@ echo "stage: flutter"
 flutter drive --no-pub --debug -d "$serial" --target=integration_test/account_test.dart \
   --driver="$driver" --use-application-binary="$apk" 2>&1 |
   awk '/AC_STEP (launch|register|mail|verify|confirm|second|logout)/ {if (match($0,/AC_STEP (launch|register|mail|verify|confirm|second|logout)/)) print "stage: " substr($0,RSTART+8,RLENGTH-8)}
+       /AC_REG / {
+         sub(/[[:space:]]+$/, "")
+         if (match($0,/AC_REG (sent|accepted|timeout|tls|socket|rejected|unexpected|login|busy|form|other)$/))
+           print "stage: registration " substr($0,RSTART+7,RLENGTH-7)
+       }
        /AC_CONFIG_READY/ {print "stage: config ready"}
        /^AC_DRIVER_ERROR [A-Za-z_]+[[:space:]]*$/ {print "stage: driver error " $2}
        /^AC_CAUSE [A-Za-z_]+[[:space:]]*$/ {print "stage: cause " $2}
