@@ -4,11 +4,57 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'expense_flow_test.dart' show showExpense;
+import 'expense_flow_test.dart' show showExpense, fillExpense, fuelTap;
 import 'expense_fakes.dart';
 
 void main() {
   for (final size in [const Size(360, 800), const Size(900, 1100)]) {
+    testWidgets('full description is readable in summary and detail at $size', (
+      t,
+    ) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final account = await showExpense(t, ExpenseFake());
+      final description =
+          '${('Yağ değişimi ve filtre kontrolü. ' * 16).substring(0, 496)} SON';
+      expect(description.characters.length, 500);
+      final label = 'Açıklama • $description';
+
+      Future<void> readToEnd() async {
+        final text = find.text(label);
+        expect(text, findsOneWidget);
+        await Scrollable.ensureVisible(t.element(text), alignment: 1);
+        await t.pumpAndSettle();
+        final paragraph = t.renderObject<RenderParagraph>(text);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(
+            baseOffset: label.length - 3,
+            extentOffset: label.length,
+          ),
+        );
+        expect(boxes, isNotEmpty);
+        final end = boxes.last.toRect().shift(t.getTopLeft(text));
+        expect(end.left, greaterThanOrEqualTo(24));
+        expect(end.right, lessThanOrEqualTo(size.width - 24));
+        expect(end.top, greaterThanOrEqualTo(0));
+        expect(end.bottom, lessThanOrEqualTo(size.height));
+        expect(t.takeException(), isNull);
+      }
+
+      await fuelTap(t, 'Gider ekle');
+      await fillExpense(t, values: ['10.12.2026', '2400', '', '', description]);
+      await fuelTap(t, 'Kontrol et');
+      await readToEnd();
+      await fuelTap(t, 'Onayla ve kaydet');
+      await fuelTap(t, '10.12.2026 • Bakım');
+      await readToEnd();
+      await t.pumpWidget(const SizedBox());
+      account.dispose();
+    });
+
     testWidgets('keyboard, labels, validation and duplicate at $size', (
       t,
     ) async {
