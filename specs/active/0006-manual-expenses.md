@@ -1,6 +1,6 @@
 # Spec 0006 — Yakıt dışı araç giderlerini elle kaydetme
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0006-plan.md`
 - Self-critique: done
