@@ -17,10 +17,12 @@ class RefuelingScreen extends StatefulWidget {
     required this.name,
     required this.onBack,
     this.api,
+    this.startDraft = false,
   });
   final AccountController account;
   final String vehicle, name;
   final VoidCallback onBack;
+  final bool startDraft;
   final RefuelingApi? api;
 
   @override
@@ -40,7 +42,17 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
   @override
   void initState() {
     super.initState();
-    scheduleMicrotask(c.load);
+    scheduleMicrotask(_load);
+  }
+
+  bool opened = false;
+  Future<void> _load() async {
+    if (!mounted) return;
+    await c.load();
+    if (mounted && widget.startDraft && !opened && c.list != null) {
+      opened = true;
+      c.begin();
+    }
   }
 
   @override
@@ -105,7 +117,7 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
             ],
             if (list != null || c.error != null)
               OutlinedButton(
-                onPressed: c.busy ? null : c.load,
+                onPressed: c.busy ? null : _load,
                 child: Text(
                   c.error == null ? 'Dolumları yenile' : 'Yeniden dene',
                 ),

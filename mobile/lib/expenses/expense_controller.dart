@@ -113,8 +113,9 @@ class ExpenseController extends ChangeNotifier {
     if (draftId != null) return;
     await _run(() async {
       final data = await account.authorized((t) => api.list(t, vehicle));
-      if (data.rows.any((row) => row.vehicle != vehicle))
+      if (data.rows.any((row) => row.vehicle != vehicle)) {
         throw const FormatException();
+      }
       if (!ended) list = data;
     });
   }

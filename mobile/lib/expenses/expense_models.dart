@@ -22,8 +22,9 @@ class ExpenseEntry {
     if (!categories.containsKey(input['category']) ||
         input['amountCents'] is! int ||
         input['date'] is! String ||
-        input['draftId'] is! String)
+        input['draftId'] is! String) {
       throw const FormatException();
+    }
     return ExpenseEntry(data['id'], data['vehicleId'], Map.unmodifiable(input));
   }
 }

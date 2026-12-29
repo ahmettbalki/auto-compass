@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
 import '../account/account_api.dart';
+import '../expenses/expense_api.dart';
+import '../expenses/expense_screen.dart';
 import '../refueling/refueling_api.dart';
 import '../refueling/refueling_screen.dart';
 import 'garage_api.dart';
@@ -18,9 +20,11 @@ class GarageHost extends StatefulWidget {
     this.api,
     this.selection,
     this.refuelingApi,
+    this.expenseApi,
   });
   final AccountController account;
   final GarageApi? api;
+  final ExpenseApi? expenseApi;
   final RefuelingApi? refuelingApi;
   final VehicleSelectionStore? selection;
 
@@ -40,6 +44,8 @@ class _GarageHostState extends State<GarageHost> {
   );
   bool adding = false;
   bool refueling = false;
+  bool expenses = false;
+  bool startFuel = false;
 
   @override
   void initState() {
@@ -64,6 +70,21 @@ class _GarageHostState extends State<GarageHost> {
       final selected = garage.vehicles
           .where((item) => item['id'] == garage.selectedId)
           .firstOrNull;
+      if (expenses && selected != null) {
+        return ExpenseScreen(
+          key: ValueKey(garage.selectedId),
+          account: widget.account,
+          api: widget.expenseApi,
+          vehicle: selected['id'] as String,
+          name: "${selected['brand']} ${selected['model']}",
+          onBack: () => setState(() => expenses = false),
+          onFuel: () => setState(() {
+            expenses = false;
+            refueling = true;
+            startFuel = true;
+          }),
+        );
+      }
       if (refueling && selected != null) {
         return RefuelingScreen(
           key: ValueKey(garage.selectedId),
@@ -71,7 +92,11 @@ class _GarageHostState extends State<GarageHost> {
           api: widget.refuelingApi,
           vehicle: selected['id'] as String,
           name: "${selected['brand']} ${selected['model']}",
-          onBack: () => setState(() => refueling = false),
+          startDraft: startFuel,
+          onBack: () => setState(() {
+            refueling = false;
+            startFuel = false;
+          }),
         );
       }
       final loadError = garage.loadError;
@@ -170,6 +195,13 @@ class _GarageHostState extends State<GarageHost> {
                   ? null
                   : () => setState(() => refueling = true),
               child: const Text('Dolumlar'),
+            ),
+          if (selected != null)
+            OutlinedButton(
+              onPressed: garage.selecting
+                  ? null
+                  : () => setState(() => expenses = true),
+              child: const Text('Giderler'),
             ),
         ],
       );
