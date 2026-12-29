@@ -61,11 +61,32 @@ void main() {
         'description': 'Yağ değişimi',
       });
       await tablet.load();
+      expect(tablet.error, isNull);
       expect(tablet.list!.rows, isEmpty);
+      const parking = {
+        'date': '2026-12-09',
+        'category': 'parking',
+        'amountCents': 7500,
+        'draftId': 'egea-parking',
+        'business': 'Merkez Otopark',
+      };
+      api.rows.add(ExpenseEntry('parking-1', 'egea', parking));
+      Future<void> refreshEgea() async {
+        await tablet.load();
+        expect(tablet.error, isNull);
+        expect(tablet.vehicle, 'egea');
+        expect(tablet.list!.today, api.today);
+        final row = tablet.list!.rows.single;
+        expect(row.id, 'parking-1');
+        expect(row.vehicle, 'egea');
+        expect(row.input, parking);
+      }
+
+      await refreshEgea();
       await phone.confirm();
-      await tablet.load();
-      expect(tablet.vehicle, 'egea');
-      expect(tablet.list!.rows, isEmpty);
+      expect(tablet.list!.rows.where((e) => e.vehicle == 'clio'), isEmpty);
+      api.today = '2026-12-24';
+      await refreshEgea();
       final clio = ExpenseController(tablet.account, api, 'clio');
       await clio.load();
       expect(clio.list!.rows.single.input['amountCents'], 240000);
