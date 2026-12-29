@@ -82,6 +82,12 @@ Depo kökünden `./scripts/check --fast` ile sayı, tarih, sayaç, mobil oturum 
 
 Docker Linux çalışırken depo kökünden `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'Category=Integration&FullyQualifiedName~Refueling'` ile PostgreSQL üzerinde geçiş, eşzamanlı kayıt, geri alma ve HTTPS sahiplik testlerini çalıştır. İki cihaz testi ayrı istemciler kullanır. Teslim kanıtı için Android önkoşullarıyla birlikte `./scripts/check` çalıştır.
 
+## Yakıt dışı giderler
+
+Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'FullyQualifiedName~Expense|FullyQualifiedName~Refueling'` ile iki ödeme türünün sınırlarını, PostgreSQL geçişini, ortak kilometre geçmişini, tekrar onayını ve HTTPS erişimini birlikte sına. Geçiş testi ayrı veritabanında eski şemaya bir dolum yazar ve güncellemeden sonra aynı kaydı okur.
+
+`mobile` dizininde `flutter test test/expense_api_test.dart test/expense_controller_test.dart test/expense_flow_test.dart test/expense_form_test.dart test/expense_accessibility_test.dart` ile ağ, oturum sonu, form ve erişilebilirliği doğrula. Bağımsız QA sırasında iki boyutta hata ve yeniden deneme dahil tüm durumların görüntülerini depo dışında tut.
+
 ## Determinism
 
 Kararsız testi atlama veya başarıya kadar tekrarlama. R-03 düzeltmesini art arda beş yeşil koşuyla kanıtla. Altyapı arızasında yalnız etkilenen işleri yeniden çalıştır ve nedeni yaz. Yukarıdaki sabit test ortamında süre beklemek yerine durumu doğrula.

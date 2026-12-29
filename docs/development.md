@@ -16,6 +16,16 @@ HTTPS posta adaptörü VerificationDelivery__Endpoint, VerificationDelivery__Bea
 
 Aynı PostgreSQL 18 bağlantısına Identity ve Garage geçişlerini ayrı ayrı uygula. Garage için `dotnet ef database update --project backend/Api --startup-project backend/Api --context GarageDbContext` kullan. Uygulama sürecinin geçiş yetkisine ihtiyaç duymaması için canlı ortamda bunu ayrı dağıtım hesabıyla çalıştır. `/api/v1/garage/vehicles` okuma ve kayıt işlemleri HTTPS ve geçerli cihaz oturumu ister. Kayıtta `requestId` aynı form denemesinde korunur; alış bedeli JSON'da kuruş cinsinden `priceCents` tam sayısıdır. Seçili araç yalnız cihazda saklanır.
 
+## Diğer giderler
+
+Alttaki TransactionsDbContext güncellemesi AddExpenses geçişini de uygular. Önceki ödeme ve dolum kayıtları yerinde kalır. İstemciyi kullanmadan önce geçişi ve yeni sunucu sürümünü birlikte devreye al.
+
+Oturum açıp garajdan bir araç seç. Giderler → Gider ekle yoluyla örneğin bakım gideri gir. Yakıt seçilirse aynı aracın dolum formu açılır.
+
+HTTPS üzerinden `/api/v1/transactions/vehicles/{vehicle}/expenses` altında liste ve ayrıntı için GET ve GET /{id}, ön kontrol için POST /preview, kayıt için POST kullanılır. Girdi alanları `draftId`, `category`, `date`, `amountCents` ve isteğe bağlı `odometer`, `business`, `description` alanlarıdır. Tarih YYYY-MM-DD, tutar tam kuruştur. Kategoriler maintenance, repair, tires, insurance, tax, inspection, parking ve toll değerlerini alır.
+
+Onayda girdiyi `input` içinde gönder. Ayrı ödeme için incelenen kaydın kimliğini `separateFrom`, ön kontrolün verdiği onayı `confirmationToken` olarak ekle. `duplicate_changed` geldiğinde yeni ön kontrolü göster. Yanıt kaybında aynı isteği yinele.
+
 ## Yakıt dolumu hizmeti
 
 `ConnectionStrings__App` ile aynı PostgreSQL 18 veritabanını hedefle. Dağıtım hesabıyla depo kökünden sırasıyla çalıştır.
