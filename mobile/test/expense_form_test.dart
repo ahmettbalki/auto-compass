@@ -69,6 +69,15 @@ void main() {
           await change(i, value);
           await fuelTap(t, 'Kontrol et');
           expect(find.textContaining(fragment), findsOneWidget);
+          if (value == '10.000.000.000.000.000,00') {
+            expect(
+              find.descendant(
+                of: find.byType(TextFormField).at(1),
+                matching: find.textContaining('9.999.999.999.999.999,99 TL'),
+              ),
+              findsOneWidget,
+            );
+          }
           expect(find.text('Onayla ve kaydet'), findsNothing);
         }
         await change(i, valid);

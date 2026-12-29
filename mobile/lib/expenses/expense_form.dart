@@ -45,7 +45,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
         return 'Kilometre için sıfır veya pozitif tam sayı girin.';
       }
     } else if (number(s) == null) {
-      return 'Sıfırdan büyük, en fazla ${numbers[key]} ondalık basamaklı bir değer girin.';
+      return 'Sıfırdan büyük, en fazla ${numbers[key]} ondalık basamaklı bir tutar girin. '
+          'En yüksek tutar 9.999.999.999.999.999,99 TL.';
     }
     return null;
   }
