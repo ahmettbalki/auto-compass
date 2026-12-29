@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
 import '../account/account_api.dart';
+import '../refueling/refueling_api.dart';
+import '../refueling/refueling_screen.dart';
 import 'garage_api.dart';
 import 'garage_controller.dart';
 import 'vehicle_form.dart';
@@ -15,9 +17,11 @@ class GarageHost extends StatefulWidget {
     required this.account,
     this.api,
     this.selection,
+    this.refuelingApi,
   });
   final AccountController account;
   final GarageApi? api;
+  final RefuelingApi? refuelingApi;
   final VehicleSelectionStore? selection;
 
   @override
@@ -35,6 +39,7 @@ class _GarageHostState extends State<GarageHost> {
     widget.selection ?? VehicleSelectionStore(),
   );
   bool adding = false;
+  bool refueling = false;
 
   @override
   void initState() {
@@ -56,6 +61,19 @@ class _GarageHostState extends State<GarageHost> {
     animation: garage,
     builder: (context, _) {
       if (garage.loading) return const Text('Garaj yükleniyor…');
+      final selected = garage.vehicles
+          .where((item) => item['id'] == garage.selectedId)
+          .firstOrNull;
+      if (refueling && selected != null) {
+        return RefuelingScreen(
+          key: ValueKey(garage.selectedId),
+          account: widget.account,
+          api: widget.refuelingApi,
+          vehicle: selected['id'] as String,
+          name: "${selected['brand']} ${selected['model']}",
+          onBack: () => setState(() => refueling = false),
+        );
+      }
       final loadError = garage.loadError;
       final retry = [
         if (loadError != null) ...[
@@ -138,9 +156,21 @@ class _GarageHostState extends State<GarageHost> {
             child: const Text('Araç ekle'),
           ),
           OutlinedButton(
-            onPressed: garage.selecting ? null : garage.load,
+            onPressed: garage.selecting
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    unawaited(garage.load());
+                  },
             child: const Text('Garajı yenile'),
           ),
+          if (selected != null)
+            FilledButton(
+              onPressed: garage.selecting
+                  ? null
+                  : () => setState(() => refueling = true),
+              child: const Text('Dolumlar'),
+            ),
         ],
       );
     },

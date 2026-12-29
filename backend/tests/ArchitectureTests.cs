@@ -1,4 +1,4 @@
-﻿using ArchUnitNET.Loader;
+using ArchUnitNET.Loader;
 using ArchUnitNET.xUnit;
 using AutoCompass.Identity;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
@@ -6,6 +6,20 @@ using Xunit;
 
 public sealed class ArchitectureTests
 {
+    [Fact]
+    public void GarageOnlyExposesItsPurchaseContractToTransactions()
+    {
+        var architecture = new ArchLoader().LoadAssemblies(typeof(Account).Assembly).Build();
+        var garageInternals = Types().That().ResideInNamespaceMatching(@"^AutoCompass\.Garage(\.|$)")
+            .And().DoNotHaveFullName(typeof(AutoCompass.Garage.IVehiclePurchaseReader).FullName!)
+            .And().DoNotHaveFullName(typeof(AutoCompass.Garage.VehiclePurchase).FullName!);
+        Types().That().ResideInNamespaceMatching(@"^AutoCompass\.Transactions(\.|$)")
+            .Should().NotDependOnAny(garageInternals).Check(architecture);
+        Types().That().ResideInNamespaceMatching(@"^AutoCompass\.Garage(\.|$)")
+            .Should().NotDependOnAny(Types().That().ResideInNamespaceMatching(@"^AutoCompass\.Transactions(\.|$)"))
+            .Check(architecture);
+    }
+
     [Fact]
     public void OnlyIdentityMayUseItsPersistenceAndDeliveryTypes()
     {

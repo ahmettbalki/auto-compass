@@ -31,6 +31,12 @@ Garaj işlemlerinin giriş noktası GarageModule'dür. GarageDbContext araç ile
 
 ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sınıflarına ve sağlayıcı SDK'larına bağımlılığı yasakla. Başka modülün tablolarına doğrudan SQL veya ORM erişimini entegrasyon testleri ve incelemeyle denetle. İstemciye veritabanı sürücüsü veya bağlantı bilgisi koyma.
 
+## Yakıt dolumu
+
+Transactions her listeleme, ayrıntı, ön kontrol ve kayıt isteğinde oturumdaki hesap ile araç kimliğini Garage modülünün `IVehiclePurchaseReader` sözleşmesine iletir. Garage yalnız sahibine alış günü ve alış kilometresini verir. Başka hesaba ait araç ile bulunmayan araç aynı 404 yanıtını üretir.
+
+Açık taslak mobil oturuma ve araca bağlıdır. Ön kontrol ödeme oluşturmaz. Onayda PostgreSQL işlem kilitleri önce taslak, ardından araç için alınır. Sunucu aynı hesapta daha önce kaydedilmiş taslağı, sayaç sınırlarını ve son benzer dolumu denetler. Taslak, ödeme ve dolum birlikte yazılır. Yanıt kaybında aynı kimlik ve içerikle yapılan istek önceki sonucu döndürür. İçerik değişmişse sunucu `draft_conflict` döndürür.
+
 ## Deliberately out of scope
 
 v1 hesap, çoklu araç, eşitleme, alış, üç giriş yöntemi, karne, tüketim ve aylık tahmin bildirimini kapsar. Bakım, sigorta ve muayene hatırlatmaları ile dışa aktarım v2, aile paylaşımı v3 kapsamındadır. Banka bağlantısı, otomatik araç verisi, servis randevusu, ödeme ve ticari filo yönetimi kapsam dışıdır.

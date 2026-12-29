@@ -76,6 +76,12 @@ VERIFY ajanı spec'teki her ekran ve durum için sabit verilerle başsız emüla
 8. Push öncesinde hızlı profil ve etkilenen yavaş testler çalışır. CI aynı commit'i tam sınayacaksa yerelde tam koşuyu yineleme.
 9. Makine gereksinimleri check.conf içinde requires ile belirtilir. Eksik koşulda atlama yapılmaz. R-13 kararı ilk iskeletin PLAN aşamasında verilir.
 
+## Elle yakıt dolumu
+
+Depo kökünden `./scripts/check --fast` ile sayı, tarih, sayaç, mobil oturum ve ekran testlerini çalıştır. Telefon ve tablet akışını tek başına sınamak için `mobile` dizininde `flutter test test/refueling_flow_test.dart test/refueling_form_test.dart test/refueling_accessibility_test.dart` çalıştır. Sahte hizmet kayıp yanıt ve yinelenen dokunmaları denetler. İstasyon eşlemesini sunucu testleri doğrular.
+
+Docker Linux çalışırken depo kökünden `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'Category=Integration&FullyQualifiedName~Refueling'` ile PostgreSQL üzerinde geçiş, eşzamanlı kayıt, geri alma ve HTTPS sahiplik testlerini çalıştır. İki cihaz testi ayrı istemciler kullanır. Teslim kanıtı için Android önkoşullarıyla birlikte `./scripts/check` çalıştır.
+
 ## Determinism
 
 Kararsız testi atlama veya başarıya kadar tekrarlama. R-03 düzeltmesini art arda beş yeşil koşuyla kanıtla. Altyapı arızasında yalnız etkilenen işleri yeniden çalıştır ve nedeni yaz. Yukarıdaki sabit test ortamında süre beklemek yerine durumu doğrula.
