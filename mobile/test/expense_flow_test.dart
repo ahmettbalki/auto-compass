@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_compass/account/account_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:auto_compass/garage/garage_app.dart';
+import 'package:auto_compass/expenses/expense_api.dart';
 import 'package:auto_compass/expenses/expense_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +19,10 @@ Future<void> fuelTap(WidgetTester t, String label) async {
   await t.pumpAndSettle();
 }
 
-Future<AccountController> showExpense(WidgetTester t, ExpenseFake fuel) async {
+Future<AccountController> showExpense(
+  WidgetTester t,
+  ExpenseApi expenses,
+) async {
   final account = await signedInGarageAccount();
   final garage = GarageFakeApi()
     ..vehicles.add({
@@ -43,7 +47,7 @@ Future<AccountController> showExpense(WidgetTester t, ExpenseFake fuel) async {
                   account: account,
                   api: garage,
                   selection: GarageMemorySelection(),
-                  expenseApi: fuel,
+                  expenseApi: expenses,
                   refuelingApi: FuelFake(),
                 ),
               ),
