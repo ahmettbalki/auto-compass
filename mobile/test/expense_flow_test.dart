@@ -72,6 +72,41 @@ Future<void> fillExpense(
 }
 
 void main() {
+  testWidgets('all eight categories can be selected, saved and reopened', (
+    t,
+  ) async {
+    const expected = {
+      'Bakım': 'maintenance',
+      'Onarım': 'repair',
+      'Lastik': 'tires',
+      'Sigorta': 'insurance',
+      'Vergi': 'tax',
+      'Muayene': 'inspection',
+      'Otopark': 'parking',
+      'Geçiş': 'toll',
+    };
+    final api = ExpenseFake();
+    final account = await showExpense(t, api);
+    for (final entry in expected.entries) {
+      await fuelTap(t, 'Gider ekle');
+      await fillExpense(t, category: entry.key);
+      await fuelTap(t, 'Kontrol et');
+      expect(find.text('Kategori • ${entry.key}'), findsOneWidget);
+      await fuelTap(t, 'Onayla ve kaydet');
+      expect(api.sent.last['category'], entry.value);
+    }
+    expect(api.rows, hasLength(8));
+    await fuelTap(t, 'Garaja dön');
+    await fuelTap(t, 'Giderler');
+    for (final label in expected.keys) {
+      await fuelTap(t, '10.12.2026 • $label');
+      expect(find.text('Kategori • $label'), findsOneWidget);
+      await fuelTap(t, 'Listeye dön');
+    }
+    await t.pumpWidget(const SizedBox());
+    account.dispose();
+  });
+
   testWidgets('fuel goes directly to the selected vehicle draft', (t) async {
     final api = ExpenseFake();
     final account = await showExpense(t, api);

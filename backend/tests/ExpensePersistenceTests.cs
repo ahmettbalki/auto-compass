@@ -38,6 +38,38 @@ public sealed class ExpensePersistenceTests(RefuelingFixture fixture)
     }
 
     [Fact]
+    public async Task EveryExpenseCategorySurvivesReopening()
+    {
+        var owner = Guid.CreateVersion7();
+        var car = await fixture.Vehicle(owner);
+        await using var garage = fixture.Garage();
+        var reader = new GarageService(garage, new GarageClock());
+        string[] categories = ["maintenance", "repair", "tires", "insurance", "tax", "inspection", "parking", "toll"];
+        var expected = new Dictionary<Guid, ExpenseInput>();
+        await using (var db = fixture.Open())
+        {
+            var service = new ExpenseService(db, reader, new GarageClock(), fixture.Protection);
+            foreach (var category in categories)
+            {
+                var input = new ExpenseInput(Guid.CreateVersion7(), new(2026, 12, 10), category, 240000);
+                var result = await service.SaveAsync(owner, car, new(input), default);
+                Assert.True(result.Created);
+                expected.Add(result.Saved!.Id, input);
+            }
+        }
+
+        await using var reopened = fixture.Open();
+        var read = new ExpenseService(reopened, reader, new GarageClock(), fixture.Protection);
+        var rows = (await read.ListAsync(owner, car, default))!.Items;
+        Assert.Equal(categories.Length, rows.Count);
+        foreach (var (id, input) in expected)
+        {
+            Assert.Equal(input, Assert.Single(rows, row => row.Id == id).Input);
+            Assert.Equal(input, (await read.FindAsync(owner, car, id, default))!.Input);
+        }
+    }
+
+    [Fact]
     public async Task OnlyConfirmedExpensesPersistAndReopenSeparately()
     {
         var owner = Guid.CreateVersion7();
