@@ -10,5 +10,6 @@ public sealed class Payment
     public DateOnly Date { get; init; }
     public decimal Amount { get; init; }
     public long? Odometer { get; init; }
-    public Refueling Refueling { get; init; } = null!;
+    public Refueling? Refueling { get; init; }
+    public Expense? Expense { get; init; }
 }

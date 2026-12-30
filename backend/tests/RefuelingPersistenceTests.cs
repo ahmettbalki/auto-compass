@@ -47,6 +47,7 @@ public sealed class RefuelingPersistenceTests(RefuelingFixture fixture)
             var payment = Assert.Single(await db.Payments.Include(x => x.Refueling)
                 .Where(x => x.VehicleId == vehicle).ToListAsync());
             Assert.Equal(1250m, payment.Amount);
+            Assert.NotNull(payment.Refueling);
             Assert.Equal(25m, payment.Refueling.Liters);
             Assert.Null(payment.Odometer);
             Assert.Equal("unknown", payment.Refueling.Tank);

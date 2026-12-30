@@ -31,11 +31,15 @@ Garaj işlemlerinin giriş noktası GarageModule'dür. GarageDbContext araç ile
 
 ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sınıflarına ve sağlayıcı SDK'larına bağımlılığı yasakla. Başka modülün tablolarına doğrudan SQL veya ORM erişimini entegrasyon testleri ve incelemeyle denetle. İstemciye veritabanı sürücüsü veya bağlantı bilgisi koyma.
 
-## Yakıt dolumu
+## Yakıt dolumu ve diğer giderler
 
 Transactions her listeleme, ayrıntı, ön kontrol ve kayıt isteğinde oturumdaki hesap ile araç kimliğini Garage modülünün `IVehiclePurchaseReader` sözleşmesine iletir. Garage yalnız sahibine alış günü ve alış kilometresini verir. Başka hesaba ait araç ile bulunmayan araç aynı 404 yanıtını üretir.
 
 Açık taslak mobil oturuma ve araca bağlıdır. Ön kontrol ödeme oluşturmaz. Onayda PostgreSQL işlem kilitleri önce taslak, ardından araç için alınır. Sunucu aynı hesapta daha önce kaydedilmiş taslağı, sayaç sınırlarını ve son benzer dolumu denetler. Taslak, ödeme ve dolum birlikte yazılır. Yanıt kaybında aynı kimlik ve içerikle yapılan istek önceki sonucu döndürür. İçerik değişmişse sunucu `draft_conflict` döndürür.
+
+Diğer giderler de aynı sahiplik ve kilit sırasını kullanır. PaymentHistory, türden bağımsız olarak taslağın önceki sonucunu ve aracın sayaçlarını okur. Liste, ayrıntı ve tekrar aramaları ise yalnız ilgili türü kapsar. Her ödeme tek bir dolum veya gider ayrıntısıyla birlikte kaydedilir. Giderin PaymentId alanı aynı zamanda birincil anahtarıdır.
+
+ExpenseService eşleşen giderleri ödeme sıra numarasına göre sıralar. Ayrı ödeme onayı hesaba, araca, taslak dahil tüm girdiye ve en son eşleşen ödemeye bağlıdır. Gider onayları dolumdan farklı bir Data Protection amacı kullanır. Eşleşme değişirse kullanıcı yeni kaydı görüp yeniden karar verir.
 
 ## Deliberately out of scope
 

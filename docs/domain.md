@@ -32,9 +32,15 @@ Kaynak: Araç Karnesi Alan Tanım Dokümanı v1.4 ve kurulum görüşmesi. Araç
 - BR-10. Ayın son akşamı, ayarlanabilir saatte, seçili her cihaza araç başına bir bildirim gönder. Kapatılabilir. Bildirimden kullanılan aylara, kategorilere ve planlı ödemelere ulaşılır. Bildirim anındaki tahmini sakla ve ay sonunda gerçekleşen farkı kalemleriyle göster.
 - BR-11. Fişi önce cihazda oku. Yetersizse izinle buluta gönder. Görsel ve sesin yaşam döngüsü için docs/security.md geçerlidir.
 
+## Diğer giderler
+
+İşletme adı en çok 120, açıklama 500 görünür karakter içerir. Aynı aracın aynı gün, kategori ve tutardaki giderleri olası tekrardır. İşletme, açıklama ve kilometre farklı olsa da en son kaydedilen eşleşme gösterilir. İnceleme veya vazgeçme ödeme oluşturmaz. Ayrı ödeme için açık onay gerekir.
+
+Dolum ve gider listeleri ayrıdır. Kilometre denetimi her ikisini kapsar. Önceki sayaç gününün en yüksek ve sonraki sayaç gününün en düşük değerleri dahil sınırdır. Aynı günün en büyük değeri gün sonu sayacıdır. Kilometresi olmayan işlemler sayacı değiştirmez.
+
 ## Key domain invariants
 
-Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve dolum ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Dolum ayrıntısı ikinci ödeme değildir.
+Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve ona ait dolum veya gider ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Ayrıntı için ek ödeme oluşmaz.
 
 ## Sensitive areas
 <!-- Sensitive areas: every gate stays the human's -->

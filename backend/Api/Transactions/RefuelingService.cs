@@ -23,12 +23,14 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         catch (CryptographicException) { return false; }
     }
 
-    private IQueryable<Payment> Owned(Guid owner) => db.Payments.AsNoTracking()
-        .Include(x => x.Draft).Include(x => x.Refueling).Where(x => x.Draft.AccountId == owner);
+    private readonly PaymentHistory history = new(db);
+
+    private IQueryable<Payment> Owned(Guid owner) => history.Owned(owner)
+        .Include(x => x.Refueling).Where(x => x.Refueling != null);
 
     private static RefuelingView View(Payment payment)
     {
-        var fuel = payment.Refueling;
+        var fuel = payment.Refueling!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
             fuel.FuelType, (long)(fuel.Liters * 1000), (long)(payment.Amount * 100), fuel.Station,
             payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank));
@@ -40,8 +42,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         if (purchase is null) return null;
         var rows = await Owned(owner).Where(x => x.VehicleId == vehicle)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Sequence).ToListAsync(ct);
-        var current = rows.Where(x => x.Odometer.HasValue).OrderByDescending(x => x.Date)
-            .ThenByDescending(x => x.Odometer).FirstOrDefault()?.Odometer ?? purchase.Odometer;
+        var current = await history.Current(owner, vehicle, purchase.Odometer, ct);
         return new(RefuelingRules.Today(clock), purchase.PurchasedOn, current, rows.Select(View).ToList());
     }
 
@@ -71,39 +72,25 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
             return new(error);
 
         await using var transaction = save ? await db.Database.BeginTransactionAsync(ct) : null;
-        if (save)
-        {
-            // Separate lock namespaces. Every writer takes the draft lock first, even across vehicles.
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(1, {HashCodeForLock(input.DraftId)})", ct);
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(2, {HashCodeForLock(vehicle)})", ct);
-        }
+        if (save) await history.Lock(input.DraftId, vehicle, ct);
 
-        var existing = await Owned(owner).SingleOrDefaultAsync(x => x.Draft.DraftId == input.DraftId, ct);
+        var existing = await history.Existing(owner, input.DraftId, ct);
         if (existing is not null)
         {
+            if (existing.Refueling is null) return new("draft_conflict");
             var previous = View(existing);
             return previous.VehicleId == vehicle && previous.Input == input
                 ? new(Saved: previous) : new("draft_conflict");
         }
 
         var rows = Owned(owner).Where(x => x.VehicleId == vehicle);
-        if (input.Odometer.HasValue)
-        {
-            var known = rows.Where(x => x.Odometer != null);
-            var lower = await known.Where(x => x.Date < input.Date).OrderByDescending(x => x.Date)
-                .ThenByDescending(x => x.Odometer).Select(x => x.Odometer).FirstOrDefaultAsync(ct);
-            var upper = await known.Where(x => x.Date > input.Date).OrderBy(x => x.Date)
-                .ThenBy(x => x.Odometer).Select(x => x.Odometer).FirstOrDefaultAsync(ct);
-            if (!RefuelingRules.Fits(input.Odometer, lower ?? purchase.Odometer, upper))
-                return new("invalid_odometer");
-        }
+        if (!await history.Fits(owner, vehicle, input.Date, input.Odometer, purchase.Odometer, ct))
+            return new("invalid_odometer");
         var key = RefuelingRules.StationKey(input.Station);
         var liters = input.Milliliters / 1000m;
         var amount = input.AmountCents / 100m;
         var match = await rows.Where(x => x.Date == input.Date && x.Amount == amount &&
-            x.Refueling.Liters == liters && x.Refueling.StationKey == key)
+            x.Refueling!.Liters == liters && x.Refueling.StationKey == key)
             .OrderByDescending(x => x.Sequence).FirstOrDefaultAsync(ct);
         var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id });
         RefuelingPreview Preview() => new(RefuelingRules.CalculatedCents(input), match is null ? null : View(match),
@@ -128,7 +115,4 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         await transaction!.CommitAsync(ct);
         return new(Saved: View(payment), Created: true);
     }
-
-    private static int HashCodeForLock(Guid id) =>
-        System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(id.ToByteArray().AsSpan(12));
 }

@@ -46,6 +46,27 @@ public sealed class AccountJourneyTests(Xunit.Abstractions.ITestOutputHelper out
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await db.Database.MigrateAsync(ct);
         await scope.ServiceProvider.GetRequiredService<GarageDbContext>().Database.MigrateAsync(ct);
+        app.Use(async (context, next) =>
+        {
+            if (!HttpMethods.IsPost(context.Request.Method) ||
+                context.Request.Path != "/api/v1/accounts/register")
+            {
+                await next(context);
+                return;
+            }
+            outputHelper.WriteLine("stage: registration received");
+            var timer = Stopwatch.StartNew();
+            try
+            {
+                await next(context);
+                outputHelper.WriteLine($"stage: registration HTTP {context.Response.StatusCode} after {timer.ElapsedMilliseconds} ms");
+            }
+            finally
+            {
+                if (context.RequestAborted.IsCancellationRequested)
+                    outputHelper.WriteLine("stage: registration disconnected");
+            }
+        });
         app.MapGet("/test/mail", async (RegistrationService service, CancellationToken cancellation) =>
         {
             await service.DispatchPendingAsync(cancellation);
@@ -118,6 +139,7 @@ public sealed class AccountJourneyTests(Xunit.Abstractions.ITestOutputHelper out
                     await process.WaitForExitAsync();
                 }
             }
+            outputHelper.WriteLine($"stage: session checks after {elapsed.Elapsed.TotalSeconds:F0}s");
             Assert.Equal(2, await db.DeviceSessions.CountAsync(ct));
             Assert.False(await db.DeviceSessions.AnyAsync(x => x.RevokedAt == null, ct));
         }

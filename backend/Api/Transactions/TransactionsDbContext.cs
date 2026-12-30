@@ -5,6 +5,7 @@ namespace AutoCompass.Transactions;
 public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext> options) : DbContext(options)
 {
     public DbSet<TransactionDraft> Drafts => Set<TransactionDraft>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Refueling> Refuelings => Set<Refueling>();
 
@@ -24,6 +25,13 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
             entity.Property(x => x.Amount).HasPrecision(18, 2);
             entity.HasIndex(x => new { x.VehicleId, x.Date, x.Odometer });
             entity.HasOne(x => x.Refueling).WithOne().HasForeignKey<Refueling>(x => x.PaymentId);
+        });
+        builder.Entity<Expense>(entity =>
+        {
+            entity.ToTable("Expenses");
+            entity.HasKey(x => x.PaymentId);
+            entity.HasOne<Payment>().WithOne(x => x.Expense).HasForeignKey<Expense>(x => x.PaymentId);
+            entity.Property(x => x.Category).HasMaxLength(16);
         });
         builder.Entity<Refueling>(entity =>
         {

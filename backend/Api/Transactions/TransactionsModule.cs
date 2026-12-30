@@ -11,6 +11,7 @@ public static class TransactionsModule
         var connection = builder.Configuration.GetConnectionString("App");
         builder.Services.AddDbContext<TransactionsDbContext>(options => options.UseNpgsql(connection));
         builder.Services.AddScoped<RefuelingService>();
+        builder.Services.AddScoped<ExpenseService>();
         builder.Services.AddRateLimiter(options => options.AddPolicy("transactions", context =>
             RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1) })));
@@ -50,5 +51,6 @@ public static class TransactionsModule
             }
         });
         app.MapRefuelings();
+        app.MapExpenses();
     }
 }
