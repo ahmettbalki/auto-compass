@@ -33,13 +33,19 @@ ArchUnitNET ile döngüleri, başka modülün iç tiplerine, veri erişim sını
 
 ## Yakıt dolumu ve diğer giderler
 
-Transactions her listeleme, ayrıntı, ön kontrol ve kayıt isteğinde oturumdaki hesap ile araç kimliğini Garage modülünün `IVehiclePurchaseReader` sözleşmesine iletir. Garage yalnız sahibine alış günü ve alış kilometresini verir. Başka hesaba ait araç ile bulunmayan araç aynı 404 yanıtını üretir.
+Transactions her listeleme, ayrıntı, ön kontrol ve kayıt isteğinde oturumdaki hesap ile araç kimliğini Garage modülünün `IVehiclePurchaseReader` sözleşmesine iletir. Garage yalnız sahibine alış günü, alış kilometresi ve alış bedelini verir. Başka hesaba ait araç ile bulunmayan araç aynı 404 yanıtını üretir.
 
 Açık taslak mobil oturuma ve araca bağlıdır. Ön kontrol ödeme oluşturmaz. Onayda PostgreSQL işlem kilitleri önce taslak, ardından araç için alınır. Sunucu aynı hesapta daha önce kaydedilmiş taslağı, sayaç sınırlarını ve son benzer dolumu denetler. Taslak, ödeme ve dolum birlikte yazılır. Yanıt kaybında aynı kimlik ve içerikle yapılan istek önceki sonucu döndürür. İçerik değişmişse sunucu `draft_conflict` döndürür.
 
 Diğer giderler de aynı sahiplik ve kilit sırasını kullanır. PaymentHistory, türden bağımsız olarak taslağın önceki sonucunu ve aracın sayaçlarını okur. Liste, ayrıntı ve tekrar aramaları ise yalnız ilgili türü kapsar. Her ödeme tek bir dolum veya gider ayrıntısıyla birlikte kaydedilir. Giderin PaymentId alanı aynı zamanda birincil anahtarıdır.
 
 ExpenseService eşleşen giderleri ödeme sıra numarasına göre sıralar. Ayrı ödeme onayı hesaba, araca, taslak dahil tüm girdiye ve en son eşleşen ödemeye bağlıdır. Gider onayları dolumdan farklı bir Data Protection amacı kullanır. Eşleşme değişirse kullanıcı yeni kaydı görüp yeniden karar verir.
+
+## Birleşik işlem geçmişi
+
+Reports, Transactions modülünün ITransactionHistoryReader sözleşmesini kullanır. Okuyucu önce Garage üzerinden sahipliği doğrular. Ödeme satırları ve araçta ödeme bulunup bulunmadığı aynı PostgreSQL görünümünden okunur. Reports bu satırlardan kullanım giderini ve yalnız alıştan bugüne seçildiğinde alış dahil tutarı üretir. Ayrıntılar mevcut araç kapsamlı dolum ve gider uçlarından alınır.
+
+Mobil istemci sonuçları oturuma, araca ve son isteğe bağlar. Yeni seçime geçerken eski sonucu gizler. Aynı seçimin geçici yenileme hatasında önceki satırları ve toplamı birlikte korur. Erişim kaybında hepsini temizler.
 
 ## Deliberately out of scope
 

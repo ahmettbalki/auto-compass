@@ -90,3 +90,13 @@ flutter run --debug --dart-define="PROBE_CERT_BASE64=$(openssl base64 -A -in "$c
 ```
 
 Gerekirse hedefi `--dart-define=PROBE_URL=https://localhost:7241/api/v1/readiness` ile belirt. Başarıdan sonra ilk terminalde Ctrl+C ile sunucuyu durdur, bağlantı kesilince uygulamayı yeniden açıp hata durumunu gözle. İlk kabuktan çıkmak temizlik işlevini çalıştırır. Tekrar deneme için aynı sertifikayla sunucuyu yeniden başlat. Geliştirme ekranı yalnız debug derlemesindedir.
+
+## Birleşik işlem geçmişi
+
+Oturumla HTTPS üzerinden `GET /api/v1/transactions/vehicles/{vehicle}/history` çağrılır. Parametresiz çağrı Türkiye'deki güncel ayı ve tüm kategorileri seçer.
+
+- `period=month&month=2026-12` Aralık ayını seçer.
+- `period=range&from=2026-11-15&to=2026-12-30` iki uç dahil özel aralığı seçer.
+- `period=lifetime&category=maintenance` alıştan bugüne bakım ödemelerini seçer.
+
+Kategori için `all`, `fuel` veya mevcut sekiz gider kodundan biri geçerlidir. Geçersiz seçim 400, geçersiz oturum 401, bulunamayan veya yabancı araç 404 döndürür. Yanıtın `selection` alanı uygulanan filtreleri, `hasPayments` aracın filtre öncesi kayıt durumunu gösterir. Satırlarda `amountCents` tamsayıdır. `runningCents`, yalnız alıştan bugüne dönen `purchaseCents` ve `totalCents` onluk kuruş dizgeleridir. Mobilde BigInt ile okunur.

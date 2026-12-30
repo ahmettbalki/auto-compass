@@ -91,3 +91,9 @@ Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --f
 ## Determinism
 
 Kararsız testi atlama veya başarıya kadar tekrarlama. R-03 düzeltmesini art arda beş yeşil koşuyla kanıtla. Altyapı arızasında yalnız etkilenen işleri yeniden çalıştır ve nedeni yaz. Yukarıdaki sabit test ortamında süre beklemek yerine durumu doğrula.
+
+## Birleşik işlem geçmişi
+
+Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'FullyQualifiedName~History|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~OnlyOwnerCanReadPurchase'` komutuyla tarihleri, tutarları, modül sınırlarını, PostgreSQL sırasını ve HTTPS yetkisini sına. Docker Linux gerekir.
+
+Mobil dizininde `flutter test test/history_api_test.dart test/history_controller_test.dart test/history_flow_test.dart test/history_accessibility_test.dart` ile ağ sözleşmesini, filtre yarışını, ayrıntıdan dönüşü ve iki boyutta erişilebilirliği doğrula. Bağımsız QA her kriter için kasıtlı hata deneyini geçici kopyada yapar. Telefon ve tablet galerisine ilk hata, sonuçsuz filtre, kayıtsız araç, yenileme hatası, erişim reddi ve oturum sonunu da ekler.
