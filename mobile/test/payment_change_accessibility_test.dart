@@ -73,12 +73,44 @@ void main() {
             ]);
             await expectLater(t, meetsGuideline(textContrastGuideline));
             await key('Düzenle');
+            final fuel = entry.key == 'Dolumlar';
+            final beforeAmount = fuel
+                ? [
+                    'Renault Clio • Dolumu düzenle',
+                    'Tarih (GG.AA.YYYY)',
+                    'Yakıt türü',
+                    'Litre',
+                  ]
+                : [
+                    'Renault Clio • Gideri düzenle',
+                    'Kategori',
+                    'Ödeme tarihi (GG.AA.YYYY)',
+                  ];
+            final afterAmount = fuel
+                ? ['İstasyon', 'Kilometre', 'Birim fiyat (TL/L)', 'Depo durumu']
+                : ['Kilometre', 'İşletme adı', 'Açıklama'];
+            void checkFormOrder({required bool invalid}) {
+              expectOrder(t, [
+                ...beforeAmount,
+                'Ödenen tutar (TL)',
+                if (invalid) '2 ondalık',
+                ...afterAmount,
+                'Kontrol et',
+                'Vazgeç',
+              ]);
+            }
+
+            checkFormOrder(invalid: false);
             await typeAmount(t, '1,001');
             await key('Kontrol et');
             expect(find.textContaining('2 ondalık'), findsOneWidget);
+            await t.ensureVisible(find.textContaining('2 ondalık'));
+            await t.pumpAndSettle();
+            checkFormOrder(invalid: true);
+            await expectLater(t, meetsGuideline(textContrastGuideline));
             expect(h.calls, isEmpty);
             await typeAmount(t, '2200');
-            final fuel = entry.key == 'Dolumlar';
+            expect(find.textContaining('2 ondalık'), findsNothing);
             final current = samplePayment(
               id: fuel ? 'fuel1' : 'service',
               fuel: fuel,
