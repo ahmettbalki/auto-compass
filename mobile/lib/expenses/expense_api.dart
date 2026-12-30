@@ -89,9 +89,12 @@ class ExpenseApi {
     final text = await response.transform(utf8.decoder).join().timeout(timeout);
     if (response.statusCode >= 500) throw const AccountFailure('network');
     final data = jsonDecode(text) as ExpenseJson;
-    if (response.statusCode == 409 &&
-        data['code'] == 'duplicate_changed' &&
-        data['preview'] != null) {
+    if (data['code'] == 'duplicate_changed') {
+      if (response.statusCode != 409 ||
+          data['saved'] != null ||
+          data['preview'] is! ExpenseJson) {
+        throw const FormatException();
+      }
       return data;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {

@@ -49,7 +49,13 @@ class ExpenseList {
 }
 
 class ExpenseResult {
-  ExpenseResult({this.saved, this.previous, this.confirmationToken});
+  ExpenseResult({
+    this.saved,
+    this.previous,
+    this.confirmationToken,
+    this.matchRemoved = false,
+  });
+  final bool matchRemoved;
   final String? confirmationToken;
   final ExpenseEntry? saved, previous;
   factory ExpenseResult.fromJson(ExpenseJson data) {
@@ -57,6 +63,12 @@ class ExpenseResult {
     if (preview == null && data['saved'] == null) throw const FormatException();
     final previous = preview?['previous'];
     return ExpenseResult(
+      matchRemoved:
+          data['code'] == 'duplicate_changed' &&
+          preview != null &&
+          preview.containsKey('previous') &&
+          previous == null &&
+          preview['confirmationToken'] == null,
       confirmationToken: preview?['confirmationToken'] as String?,
       saved: data['saved'] == null
           ? null

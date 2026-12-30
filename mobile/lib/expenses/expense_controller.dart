@@ -251,10 +251,15 @@ class ExpenseController extends ChangeNotifier {
         ),
       );
       if (ended) return;
-      if (result.saved == null && result.previous == null) {
+      if (result.saved == null &&
+          result.previous == null &&
+          (!result.matchRemoved || checked.previous == null)) {
         throw const FormatException();
       }
       _accept(result, data);
+      if (result.matchRemoved) {
+        error = 'Benzer ödeme artık eşleşmiyor. Bilgileri kontrol edip yeniden onaylayın.';
+      }
     }, saving: true);
   }
 

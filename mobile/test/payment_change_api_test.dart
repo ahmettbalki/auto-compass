@@ -4,13 +4,16 @@ import 'dart:io';
 
 import 'package:auto_compass/account/account_api.dart';
 import 'package:auto_compass/expenses/expense_api.dart';
+import 'package:auto_compass/expenses/expense_controller.dart';
 import 'package:auto_compass/history/history_api.dart';
 import 'package:auto_compass/history/history_models.dart';
 import 'package:auto_compass/refueling/refueling_api.dart';
+import 'package:auto_compass/refueling/refueling_controller.dart';
 import 'package:auto_compass/transactions/payment_change_api.dart';
 import 'package:auto_compass/transactions/payment_change_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'garage_controller_test.dart' show signedInGarageAccount;
 import 'payment_change_fakes.dart';
 
 class _Headers implements HttpHeaders {
@@ -98,6 +101,99 @@ void main() {
     transport = _Transport();
     api = PaymentChangeApi(base, client: transport);
   });
+
+  for (final fuel in [false, true]) {
+    test(
+      'new payment replaces a vanished duplicate only after fresh approval, fuel=$fuel',
+      () async {
+        final account = await signedInGarageAccount();
+        addTearDown(account.dispose);
+        final expense = ExpenseController(
+          account,
+          ExpenseApi(base, client: transport),
+          'clio',
+        );
+        final fill = RefuelingController(
+          account,
+          RefuelingApi(base, client: transport),
+          'clio',
+        );
+        addTearDown(expense.dispose);
+        addTearDown(fill.dispose);
+        final values = samplePayment(fuel: fuel).input;
+        final previous = {
+          'id': 'old',
+          'vehicleId': 'clio',
+          'input': values,
+          'version': 1,
+        };
+        final preview = {if (fuel) 'calculatedCents': '125000'};
+        void reply(int status, PaymentJson json) => transport.replies.add(
+          _Request()
+            ..status = status
+            ..reply = json,
+        );
+        PaymentJson body(int i) =>
+            jsonDecode(utf8.decode(transport.calls[i].bytes));
+        reply(200, {
+          'today': '2026-12-30',
+          'purchasedOn': '2026-11-15',
+          'currentOdometer': 48000,
+          'items': [],
+        });
+        reply(200, {
+          'preview': {
+            ...preview,
+            'previous': previous,
+            'confirmationToken': 'old-token',
+          },
+        });
+        if (fuel) {
+          await fill.load();
+          fill.begin();
+          await fill.check(values);
+        } else {
+          await expense.load();
+          expense.begin();
+          await expense.check(values);
+        }
+        final confirm = fuel ? fill.confirm : expense.confirm;
+        reply(409, {'code': 'duplicate_changed', 'preview': {}});
+        await confirm();
+        expect(fuel ? fill.uncertain : expense.uncertain, isTrue);
+        reply(409, {
+          'code': 'duplicate_changed',
+          'preview': {...preview, 'previous': null, 'confirmationToken': null},
+        });
+        await confirm();
+        expect(body(3), body(2));
+        expect(body(3)['separateFrom'], 'old');
+        expect(body(3)['confirmationToken'], 'old-token');
+        expect(fuel ? fill.uncertain : expense.uncertain, isFalse);
+        expect(fuel ? fill.preview : expense.preview, isNotNull);
+        expect(
+          fuel ? fill.preview!.previous : expense.preview!.previous,
+          isNull,
+        );
+        expect(fuel ? fill.success : expense.success, isNull);
+        expect(transport.calls, hasLength(4));
+        reply(201, {
+          'saved': {
+            'id': 'new',
+            'vehicleId': 'clio',
+            'input': body(2)['input'],
+            'version': 1,
+          },
+        });
+        await confirm();
+        expect(body(4), {'input': body(2)['input'], 'separateFrom': null});
+        expect(
+          fuel ? fill.list!.rows.single.id : expense.list!.rows.single.id,
+          'new',
+        );
+      },
+    );
+  }
 
   test('version required on details for all three entry points', () async {
     for (final fuel in [false, true]) {

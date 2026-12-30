@@ -81,7 +81,14 @@ class FuelList {
 }
 
 class FuelResult {
-  FuelResult({this.saved, this.previous, this.cents, this.confirmationToken});
+  FuelResult({
+    this.saved,
+    this.previous,
+    this.cents,
+    this.confirmationToken,
+    this.matchRemoved = false,
+  });
+  final bool matchRemoved;
   final String? confirmationToken;
   final FuelEntry? saved, previous;
   final BigInt? cents;
@@ -90,6 +97,12 @@ class FuelResult {
     final previous = preview?['previous'];
     final cents = preview?['calculatedCents'];
     return FuelResult(
+      matchRemoved:
+          data['code'] == 'duplicate_changed' &&
+          preview != null &&
+          preview.containsKey('previous') &&
+          previous == null &&
+          preview['confirmationToken'] == null,
       confirmationToken: preview?['confirmationToken'] as String?,
       saved: data['saved'] == null ? null : FuelEntry.fromJson(data['saved']),
       previous: previous == null ? null : FuelEntry.fromJson(previous),
