@@ -15,7 +15,8 @@ class HistoryController extends ChangeNotifier {
   final String vehicle, owner;
   HistoryResult? result;
   HistoryFilter filter = const HistoryFilter();
-  String? today, purchase, error;
+  String? today, purchase, _listError, _detailError;
+  String? get error => opened == null ? _listError : _detailError;
   bool busy = false, ended = false;
   int _serial = 0;
   PaymentRow? opened;
@@ -34,7 +35,7 @@ class HistoryController extends ChangeNotifier {
     result = null;
     opened = null;
     detail = null;
-    today = purchase = error = null;
+    today = purchase = _listError = _detailError = null;
     filter = const HistoryFilter();
     busy = false;
   }
@@ -48,7 +49,10 @@ class HistoryController extends ChangeNotifier {
   Future<void> load([HistoryFilter? next]) async {
     if (ended) return;
     if (next != null) {
-      if (!mapEquals(filter.query, next.query)) result = null;
+      if (!mapEquals(filter.query, next.query)) {
+        result = null;
+        _listError = null;
+      }
       filter = next;
     }
     opened = null;
@@ -60,6 +64,7 @@ class HistoryController extends ChangeNotifier {
       );
       return () {
         if (data.vehicle != vehicle) throw const AccountFailure('not_found');
+        _listError = null;
         result = data;
         filter = data.filter;
         today = data.today;
@@ -90,14 +95,14 @@ class HistoryController extends ChangeNotifier {
     busy = false;
     opened = null;
     detail = null;
-    error = null;
+    _detailError = null;
     notifyListeners();
   }
 
   Future<void> _run(Future<VoidCallback> Function() read) async {
     final serial = ++_serial;
     busy = true;
-    error = null;
+    _detailError = null;
     notifyListeners();
     try {
       final apply = await read();
@@ -108,16 +113,21 @@ class HistoryController extends ChangeNotifier {
       final code = e is AccountFailure ? e.code : 'network';
       if (const {'session_invalid', 'forbidden', 'not_found'}.contains(code)) {
         _clear();
-        error = 'Bu aracın işlem geçmişine erişilemiyor.';
+        _listError = 'Bu aracın işlem geçmişine erişilemiyor.';
         notifyListeners();
         return;
       }
       if (serial != _serial) return;
-      error = switch (code) {
+      final message = switch (code) {
         'invalid_filter' => 'Tarih ve kategori seçimini kontrol edin.',
         'rate_limit' => 'Biraz bekleyip yeniden deneyin.',
         _ => 'İşlemler alınamadı. Bağlantınızı kontrol edin.',
       };
+      if (opened == null) {
+        _listError = message;
+      } else {
+        _detailError = message;
+      }
     } finally {
       if (serial == _serial) {
         busy = false;

@@ -55,6 +55,38 @@ Future<void> showHistory(WidgetTester t, HistoryFake api) async {
 
 void main() {
   testWidgets(
+    'refresh warning survives successful and failed detail visits until refresh succeeds',
+    (t) async {
+      final api = HistoryFake();
+      await showHistory(t, api);
+      Future<void> tap(String label) => tapHistory(t, label);
+      api.failure = 'network';
+      await tap('Geçmişi yenile');
+      final warning = find.textContaining('Bağlantınızı');
+      expect(warning, findsOneWidget);
+      for (final failure in [null, 'rate_limit']) {
+        api.failure = failure;
+        await tap('10.12.2026 • Bakım');
+        expect(warning, findsNothing);
+        if (failure == null) {
+          expect(find.text('İşletme • Örnek Servis'), findsOneWidget);
+        } else {
+          expect(find.textContaining('Biraz bekleyip'), findsOneWidget);
+        }
+        await tap('Listeye dön');
+        expect(find.textContaining('Biraz bekleyip'), findsNothing);
+        expect(warning, findsOneWidget);
+        expect(find.text('3.650,50 TL'), findsOneWidget);
+        expect(find.text('16.12.2026 • Yakıt'), findsOneWidget);
+      }
+      api.failure = null;
+      await tap('Yeniden dene');
+      expect(warning, findsNothing);
+      expect(find.text('3.650,50 TL'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'reapplying equivalent filters keeps the last successful list on failure',
     (t) async {
       final api = HistoryFake();

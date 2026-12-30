@@ -91,7 +91,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Semantics(liveRegion: true, child: Text(c.error!)),
               if (!c.ended)
                 OutlinedButton(
-                  onPressed: () => row == null ? c.load() : c.open(row),
+                  onPressed: c.busy
+                      ? null
+                      : () => row == null ? c.load() : c.open(row),
                   child: const Text('Yeniden dene'),
                 ),
             ],
