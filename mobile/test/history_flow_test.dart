@@ -54,6 +54,38 @@ Future<void> showHistory(WidgetTester t, HistoryFake api) async {
 }
 
 void main() {
+  testWidgets(
+    'reapplying equivalent filters keeps the last successful list on failure',
+    (t) async {
+      final api = HistoryFake();
+      await showHistory(t, api);
+      Future<void> tap(String label) => tapHistory(t, label);
+      api.failure = 'network';
+      Future<void> applyAndCheck() async {
+        await tap('Filtreleri uygula');
+        expect(find.textContaining('Bağlantınızı'), findsOneWidget);
+        expect(find.text('16.12.2026 • Yakıt'), findsOneWidget);
+        expect(find.text('10.12.2026 • Bakım'), findsOneWidget);
+        expect(find.text('3.650,50 TL'), findsOneWidget);
+      }
+
+      await applyAndCheck();
+      await tap('Kategori');
+      await tap('Bakım');
+      expect(find.text('3.650,50 TL'), findsNothing);
+      await tap('Kategori');
+      await tap('Tümü');
+      await applyAndCheck();
+      await tap('Ay seçimi');
+      await tap('Kasım 2026');
+      await tap('Filtreleri uygula');
+      expect(find.textContaining('Bağlantınızı'), findsOneWidget);
+      expect(find.text('3.650,50 TL'), findsNothing);
+      expect(find.text('16.12.2026 • Yakıt'), findsNothing);
+      expect(find.text('10.12.2026 • Bakım'), findsNothing);
+    },
+  );
+
   testWidgets('loading, retry, both details and category lifetime totals', (
     t,
   ) async {

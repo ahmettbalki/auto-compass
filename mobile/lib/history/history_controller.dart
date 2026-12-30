@@ -48,8 +48,8 @@ class HistoryController extends ChangeNotifier {
   Future<void> load([HistoryFilter? next]) async {
     if (ended) return;
     if (next != null) {
+      if (!mapEquals(filter.query, next.query)) result = null;
       filter = next;
-      result = null;
     }
     opened = null;
     detail = null;
