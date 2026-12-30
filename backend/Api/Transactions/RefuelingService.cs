@@ -84,15 +84,12 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         }
 
         if (await history.Consumed(owner, input.DraftId, ct)) return new("draft_conflict");
-        var rows = Owned(owner).Where(x => x.VehicleId == vehicle);
         if (!await history.Fits(owner, vehicle, input.Date, input.Odometer, purchase.Odometer, ct))
             return new("invalid_odometer");
         var key = RefuelingRules.StationKey(input.Station);
         var liters = input.Milliliters / 1000m;
         var amount = input.AmountCents / 100m;
-        var match = await rows.Where(x => x.Date == input.Date && x.Amount == amount &&
-            x.Refueling!.Liters == liters && x.Refueling.StationKey == key)
-            .OrderByDescending(x => x.Sequence).FirstOrDefaultAsync(ct);
+        var match = await history.Duplicate(owner, vehicle, input, null, ct);
         var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id });
         RefuelingPreview Preview() => new(RefuelingRules.CalculatedCents(input), match is null ? null : View(match),
             binding is null ? null : confirmations.Protect(binding));
