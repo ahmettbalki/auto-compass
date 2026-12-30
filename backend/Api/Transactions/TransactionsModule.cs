@@ -12,6 +12,7 @@ public static class TransactionsModule
         builder.Services.AddDbContext<TransactionsDbContext>(options => options.UseNpgsql(connection));
         builder.Services.AddScoped<RefuelingService>();
         builder.Services.AddScoped<ExpenseService>();
+        builder.Services.AddScoped<PaymentChangeService>();
         builder.Services.AddScoped<ITransactionHistoryReader, TransactionHistoryReader>();
         builder.Services.AddRateLimiter(options => options.AddPolicy("transactions", context =>
             RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -53,5 +54,6 @@ public static class TransactionsModule
         });
         app.MapRefuelings();
         app.MapExpenses();
+        app.MapPaymentChanges();
     }
 }

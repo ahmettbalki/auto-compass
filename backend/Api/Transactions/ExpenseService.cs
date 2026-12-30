@@ -29,7 +29,7 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
     {
         var expense = payment.Expense!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
-            expense.Category, (long)(payment.Amount * 100), expense.Business, payment.Odometer, expense.Description));
+            expense.Category, (long)(payment.Amount * 100), expense.Business, payment.Odometer, expense.Description), payment.Version);
     }
 
     public async Task<ExpenseList?> ListAsync(Guid owner, Guid vehicle, CancellationToken ct)

@@ -8,7 +8,7 @@ public sealed record RefuelingInput(Guid DraftId, DateOnly Date, string? FuelTyp
 public sealed record RefuelingConfirmation(RefuelingInput Input, Guid? SeparateFrom = null,
     string? ConfirmationToken = null);
 
-public sealed record RefuelingView(Guid Id, Guid VehicleId, RefuelingInput Input);
+public sealed record RefuelingView(Guid Id, Guid VehicleId, RefuelingInput Input, long Version);
 
 public sealed record RefuelingPreview(string? CalculatedCents, RefuelingView? Previous,
     string? ConfirmationToken = null);

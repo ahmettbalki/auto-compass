@@ -33,7 +33,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         var fuel = payment.Refueling!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
             fuel.FuelType, (long)(fuel.Liters * 1000), (long)(payment.Amount * 100), fuel.Station,
-            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank));
+            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank), payment.Version);
     }
 
     public async Task<RefuelingList?> ListAsync(Guid owner, Guid vehicle, CancellationToken ct)

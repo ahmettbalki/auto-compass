@@ -12,6 +12,13 @@ public sealed class PaymentChangeService(TransactionsDbContext db, IVehiclePurch
     private readonly PaymentHistory history = new(db);
     private readonly IDataProtector confirmations = protection.CreateProtector("Transactions.Edit.Separate.v1");
 
+    private Task<bool> DeletedAsync(Guid owner, Guid vehicle, Guid id, CancellationToken ct) =>
+        db.Changes.AnyAsync(x => x.AccountId == owner && x.VehicleId == vehicle &&
+            x.PaymentId == id && x.Deleted, ct);
+
+    internal async Task<bool> WasDeletedAsync(Guid owner, Guid vehicle, Guid id, CancellationToken ct) =>
+        await garage.ReadAsync(owner, vehicle, ct) is not null && await DeletedAsync(owner, vehicle, id, ct);
+
     public Task<PaymentChangeResult> PreviewAsync(Guid owner, Guid vehicle, Guid id, PaymentEdit edit,
         CancellationToken ct) => Process(owner, vehicle, id, edit, null, null, ct);
 
@@ -60,8 +67,7 @@ public sealed class PaymentChangeService(TransactionsDbContext db, IVehiclePurch
         var row = await rows.SingleOrDefaultAsync(x => x.VehicleId == vehicle && x.Id == id, ct);
         if (row is null)
         {
-            var deleted = await db.Changes.AnyAsync(x => x.AccountId == owner && x.VehicleId == vehicle &&
-                x.PaymentId == id && x.Deleted, ct);
+            var deleted = await DeletedAsync(owner, vehicle, id, ct);
             return new(deleted ? "deleted" : "not_found");
         }
         if (row.Version != version) return new("version_conflict", Snapshot(row));
