@@ -73,6 +73,252 @@ public sealed class PaymentChangePersistenceTests(RefuelingFixture fixture)
         Assert.Equal(48600, await history.Current(owner, vehicle, 47000, default));
     }
 
+    private readonly Guid owner = Guid.NewGuid();
+    private readonly GarageClock clock = new();
+
+    private async Task<Payment> Seed(bool fuel = false)
+    {
+        await using var garage = fixture.Garage();
+        var car = await new GarageService(garage, clock).CreateAsync(owner,
+            GarageExample.Request() with { PriceCents = 85000000, Odometer = 48000 }, default);
+        var row = Row(owner, car.Vehicle!.Id, 10, 48100, fuel);
+        if (!fuel) row.Amount = 2400m;
+        await using var db = fixture.Open();
+        db.Add(row);
+        await db.SaveChangesAsync();
+        return row;
+    }
+
+    private static ExpenseInput Input(Payment row, long cents = 210000) =>
+        new(row.Draft.DraftId, row.Date, "maintenance", cents);
+
+    private async Task<PaymentChangeResult> Run(Func<PaymentChangeService, Task<PaymentChangeResult>> action)
+    {
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        return await action(new(db, new GarageService(garage, clock), clock, fixture.Protection));
+    }
+
+    private Task<PaymentChangeResult> Edit(Payment row, EditConfirmation command) =>
+        Run(s => s.EditAsync(owner, row.VehicleId, row.Id, command, default));
+
+    private Task<PaymentChangeResult> Delete(Payment row, DeleteConfirmation command) =>
+        Run(s => s.DeleteAsync(owner, row.VehicleId, row.Id, command, default));
+
+    private async Task<HistorySnapshot> History(Payment row, HistorySelection selection)
+    {
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var reader = new TransactionHistoryReader(db, new GarageService(garage, clock), clock);
+        return (await reader.ReadAsync(owner, row.VehicleId, selection, default))!;
+    }
+
+    [Fact]
+    public async Task EditKeepsSequenceAndTotals()
+    {
+        var row = await Seed();
+        await using var db = fixture.Open();
+        var fuel = Row(owner, row.VehicleId, 10, null, true);
+        db.Add(fuel);
+        await db.SaveChangesAsync();
+        Assert.True((await Edit(row, new(Guid.NewGuid(), new(1, Input(row))))).Applied);
+        var snapshot = await History(row, new());
+        Assert.Equal(new[] { fuel.Id, row.Id }, snapshot.Items.Select(x => x.Id));
+        var sum = snapshot.Items.Sum(x => x.AmountCents) / 100m;
+        Assert.Equal(3350.50m, sum);
+        Assert.Equal(853350.50m, snapshot.Price + sum);
+        var updated = await db.Payments.SingleAsync(x => x.Id == row.Id);
+        Assert.Equal(row.Sequence, updated.Sequence);
+        Assert.Equal(2, updated.Version);
+        Assert.Null(updated.Odometer);
+    }
+
+    [Fact]
+    public async Task MoveMonthAndCategory()
+    {
+        var row = await Seed();
+        var input = Input(row) with { Date = new(2026, 11, 20), Category = "repair" };
+        Assert.True((await Edit(row, new(Guid.NewGuid(), new(1, input)))).Applied);
+        Assert.Empty((await History(row, new("month", "maintenance", "2026-12"))).Items);
+        var item = Assert.Single((await History(row, new("month", "repair", "2026-11"))).Items);
+        Assert.Equal(row.Id, item.Id);
+        Assert.Equal(input.Date, item.Date);
+        Assert.Equal(input.Category, item.Category);
+    }
+
+    [Fact]
+    public async Task RetryAfterLaterChange()
+    {
+        var row = await Seed();
+        var first = new EditConfirmation(Guid.NewGuid(), new(1, Input(row)));
+        var attempts = await Task.WhenAll(Edit(row, first), Edit(row, first));
+        Assert.All(attempts, x => Assert.True(x.Applied));
+        Assert.Single(attempts, x => x.Replayed);
+        var next = new PaymentEdit(2, Input(row, 220000));
+        Assert.True((await Edit(row, new(Guid.NewGuid(), next))).Applied);
+        Assert.True((await Edit(row, first)).Replayed);
+        Assert.Equal("request_conflict", (await Edit(row, first with { Edit = next })).Error);
+        var stale = await Delete(row, new(Guid.NewGuid(), 1, true));
+        Assert.Equal("version_conflict", stale.Error);
+        Assert.Equal(3, stale.Current!.Version);
+        Assert.Equal(220000, stale.Current.Expense!.AmountCents);
+        Assert.Equal(220000, Assert.Single((await History(row, new())).Items).AmountCents);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyOneWriterWins(bool delete)
+    {
+        var row = await Seed();
+        var results = await Task.WhenAll(Edit(row, new(Guid.NewGuid(), new(1, Input(row)))),
+            delete ? Delete(row, new(Guid.NewGuid(), 1, true))
+                : Edit(row, new(Guid.NewGuid(), new(1, Input(row, 220000)))));
+        Assert.Single(results, x => x.Applied);
+        var rejected = Assert.Single(results, x => !x.Applied);
+        Assert.Equal(delete && results[1].Applied ? "deleted" : "version_conflict", rejected.Error);
+        await using var db = fixture.Open();
+        Assert.Equal(1, await db.Changes.CountAsync(x => x.PaymentId == row.Id));
+    }
+
+    [Fact]
+    public async Task DeleteLastAndReplayCreation()
+    {
+        var row = await Seed();
+        var cmd = new DeleteConfirmation(Guid.NewGuid(), 1, true);
+        Assert.Equal("invalid_request", (await Delete(row, cmd with { ConfirmDelete = false })).Error);
+        Assert.True((await Delete(row, cmd)).Applied);
+        Assert.True((await Delete(row, cmd)).Replayed);
+        Assert.Equal(new PaymentChangeResult("deleted"), await Edit(row, new(Guid.NewGuid(), new(1, Input(row)))));
+        await using var db = fixture.Open();
+        Assert.False(await db.Expenses.AnyAsync(x => x.PaymentId == row.Id));
+        await using var garage = fixture.Garage();
+        var service = new ExpenseService(db, new GarageService(garage, clock), clock, fixture.Protection);
+        var replay = await service.SaveAsync(owner, row.VehicleId,
+            new(Input(row, 240000) with { Odometer = 48100 }), default);
+        Assert.Equal("draft_conflict", replay.Error);
+        var snapshot = await History(row, new("lifetime"));
+        Assert.False(snapshot.HasPayments);
+        Assert.Empty(snapshot.Items);
+        Assert.Equal(850000m, snapshot.Price);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailureBeforeCommitRollsBackPaymentDetailAndReceipt(bool delete)
+    {
+        var row = await Seed();
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var service = new PaymentChangeService(db, new GarageService(garage, clock), clock, fixture.Protection);
+        db.SavedChanges += (_, _) => throw new InvalidOperationException("Simulated failure after SQL");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => delete
+            ? service.DeleteAsync(owner, row.VehicleId, row.Id, new(Guid.NewGuid(), 1, true), default)
+            : service.EditAsync(owner, row.VehicleId, row.Id,
+                new(Guid.NewGuid(), new(1, Input(row) with { Category = "repair" })), default));
+        Assert.Equal("Simulated failure after SQL", error.Message);
+        await using var read = fixture.Open();
+        var stored = await read.Payments.Include(x => x.Expense).SingleAsync(x => x.Id == row.Id);
+        Assert.Equal(1, stored.Version);
+        Assert.Equal(2400m, stored.Amount);
+        Assert.Equal("maintenance", stored.Expense!.Category);
+        Assert.False(await read.Changes.AnyAsync(x => x.PaymentId == row.Id));
+    }
+
+    [Fact]
+    public async Task OwnerVehicleTypeAndDraftCannotChange()
+    {
+        var row = await Seed();
+        var other = await fixture.Vehicle(owner);
+        var command = new EditConfirmation(Guid.NewGuid(), new(1, Input(row)));
+        var missing = new PaymentChangeResult("not_found");
+        Assert.Equal(missing, await Run(s => s.EditAsync(Guid.NewGuid(), row.VehicleId, row.Id, command, default)));
+        Assert.Equal(missing, await Run(s => s.DeleteAsync(owner, other, row.Id, new(Guid.NewGuid(), 1, true), default)));
+        Assert.Equal("invalid_request", (await Edit(row, new(Guid.NewGuid(),
+            new(1, Input(row) with { DraftId = Guid.NewGuid() })))).Error);
+        var wrong = new RefuelingInput(row.Draft.DraftId, row.Date, "Benzin", 1, 1);
+        Assert.Equal("invalid_request", (await Edit(row, new(Guid.NewGuid(), new(1, Refueling: wrong)))).Error);
+        Assert.True((await Delete(row, new(Guid.NewGuid(), 1, true))).Applied);
+        Assert.Equal(missing, await Run(s => s.EditAsync(owner, other, row.Id, command, default)));
+        Assert.Equal(missing, await Run(s => s.EditAsync(Guid.NewGuid(), row.VehicleId, row.Id, command, default)));
+    }
+
+    [Fact]
+    public async Task PreviewDoesNotWriteAndStaleDuplicateNeedsFreshConfirmation()
+    {
+        var row = await Seed();
+        await using var db = fixture.Open();
+        var other = Row(owner, row.VehicleId, 10, null, false);
+        db.Add(other);
+        await db.SaveChangesAsync();
+        var edit = new PaymentEdit(1, Input(row, 125050));
+        var preview = await Run(s => s.PreviewAsync(owner, row.VehicleId, row.Id, edit, default));
+        Assert.Equal(other.Id, preview.Preview!.Previous!.Id);
+        Assert.False(await db.Changes.AnyAsync(x => x.PaymentId == row.Id));
+        Assert.Equal(2400m, (await db.Payments.SingleAsync(x => x.Id == row.Id)).Amount);
+        var confirmation = new EditConfirmation(Guid.NewGuid(), edit, other.Id, preview.Preview.ConfirmationToken);
+        Assert.Equal("duplicate_changed", (await Edit(row, confirmation with
+        {
+            Edit = new(1, edit.Expense! with { Business = "Yeni" })
+        })).Error);
+        Assert.True((await Edit(other, new(Guid.NewGuid(),
+            new(1, Input(other, 125050) with { Description = "Yeni" })))).Applied);
+        var rejected = await Edit(row, confirmation);
+        Assert.Equal("duplicate_changed", rejected.Error);
+        Assert.Equal(2, rejected.Preview!.Previous!.Version);
+        Assert.True((await Edit(row, confirmation with
+        {
+            RequestId = Guid.NewGuid(), ConfirmationToken = rejected.Preview.ConfirmationToken
+        })).Applied);
+        var snapshot = await History(row, new());
+        Assert.Equal(2, snapshot.Items.Count);
+        Assert.All(snapshot.Items, x => Assert.Equal(125050, x.AmountCents));
+    }
+
+    [Fact]
+    public async Task FuelEditRechecksNeighborsAndKeepsPaidAmount()
+    {
+        var row = await Seed(true);
+        var input = new RefuelingInput(row.Draft.DraftId, row.Date, "Benzin", 25000, 125050,
+            "  ", 48500, 500000, "partial");
+        var edit = new PaymentEdit(1, Refueling: input);
+        var preview = await Run(s => s.PreviewAsync(owner, row.VehicleId, row.Id, edit, default));
+        Assert.Equal("125000", preview.Preview!.CalculatedCents);
+        await using var db = fixture.Open();
+        var next = Row(owner, row.VehicleId, 12, 48400, false);
+        db.Add(next);
+        await db.SaveChangesAsync();
+        Assert.Equal("invalid_odometer", (await Edit(row, new(Guid.NewGuid(), edit))).Error);
+        var corrected = new PaymentEdit(1, Refueling: input with { Odometer = 48300, Date = next.Date });
+        Assert.True((await Edit(row, new(Guid.NewGuid(), corrected))).Applied);
+        var updated = await db.Payments.AsNoTracking().Include(x => x.Refueling).SingleAsync(x => x.Id == row.Id);
+        Assert.Equal(1250.50m, updated.Amount);
+        Assert.Equal(25m, updated.Refueling!.Liters);
+        Assert.Equal(50m, updated.Refueling.UnitPrice);
+        Assert.Null(updated.Refueling.Station);
+        Assert.Equal("", updated.Refueling.StationKey);
+        Assert.Equal("partial", updated.Refueling.Tank);
+        await using var garage = fixture.Garage();
+        var reader = new GarageService(garage, clock);
+        var fuel = new RefuelingService(db, reader, clock, fixture.Protection);
+        var expenses = new ExpenseService(db, reader, clock, fixture.Protection);
+        async Task CheckBoth(long km)
+        {
+            Assert.Equal(km, (await expenses.ListAsync(owner, row.VehicleId, default))!.CurrentOdometer);
+            Assert.Equal(km, (await fuel.ListAsync(owner, row.VehicleId, default))!.CurrentOdometer);
+        }
+        await CheckBoth(48400);
+        Assert.True((await Delete(next, new(Guid.NewGuid(), 1, true))).Applied);
+        await CheckBoth(48300);
+        Assert.True((await Edit(row, new(Guid.NewGuid(), new(2, Refueling: input with { Odometer = null })))).Applied);
+        await CheckBoth(48000);
+        Assert.True((await Delete(row, new(Guid.NewGuid(), 3, true))).Applied);
+        Assert.False(await db.Refuelings.AnyAsync(x => x.PaymentId == row.Id));
+        var original = new RefuelingInput(row.Draft.DraftId, row.Date, "Benzin", 25001, 125050, "İzmir", 48100, null, "full");
+        Assert.Equal("draft_conflict", (await fuel.SaveAsync(owner, row.VehicleId, new(original), default)).Error);
+    }
+
     [Fact]
     public async Task UpgradeKeepsBothPaymentsAndDrafts()
     {

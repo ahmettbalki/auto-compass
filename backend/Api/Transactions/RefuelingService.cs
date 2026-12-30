@@ -28,7 +28,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
     private IQueryable<Payment> Owned(Guid owner) => history.Owned(owner)
         .Include(x => x.Refueling).Where(x => x.Refueling != null);
 
-    private static RefuelingView View(Payment payment)
+    internal static RefuelingView View(Payment payment)
     {
         var fuel = payment.Refueling!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
@@ -90,7 +90,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         var liters = input.Milliliters / 1000m;
         var amount = input.AmountCents / 100m;
         var match = await history.Duplicate(owner, vehicle, input, null, ct);
-        var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id });
+        var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id, match.Version });
         RefuelingPreview Preview() => new(RefuelingRules.CalculatedCents(input), match is null ? null : View(match),
             binding is null ? null : confirmations.Protect(binding));
         if (confirmation is null) return new(Preview: Preview());

@@ -7,8 +7,10 @@ public sealed class PaymentHistory(TransactionsDbContext db)
     internal IQueryable<Payment> Owned(Guid owner) => db.Payments.AsNoTracking()
         .Include(x => x.Draft).Where(x => x.Draft.AccountId == owner);
 
+    internal IQueryable<Payment> Details(Guid owner) => Owned(owner).Include(x => x.Refueling).Include(x => x.Expense);
+
     internal Task<Payment?> Existing(Guid owner, Guid draft, CancellationToken ct) =>
-        Owned(owner).Include(x => x.Refueling).Include(x => x.Expense)
+        Details(owner)
             .SingleOrDefaultAsync(x => x.Draft.DraftId == draft, ct);
 
     internal Task<bool> Consumed(Guid owner, Guid draft, CancellationToken ct) =>

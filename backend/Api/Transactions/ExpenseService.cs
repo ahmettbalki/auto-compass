@@ -25,7 +25,7 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
     private IQueryable<Payment> Owned(Guid owner) => history.Owned(owner)
         .Include(x => x.Expense).Where(x => x.Expense != null);
 
-    private static ExpenseView View(Payment payment)
+    internal static ExpenseView View(Payment payment)
     {
         var expense = payment.Expense!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
@@ -85,7 +85,7 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
         var amount = input.AmountCents / 100m;
         var match = await history.Duplicate(owner, vehicle, input, null, ct);
         var binding = match is null ? null : Convert.ToHexString(SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(new { owner, vehicle, input, previous = match.Id })));
+            JsonSerializer.SerializeToUtf8Bytes(new { owner, vehicle, input, previous = match.Id, match.Version })));
         ExpensePreview Preview() => new(match is null ? null : View(match),
             binding is null ? null : confirmations.Protect(binding));
         if (confirmation is null) return new(Preview: Preview());
