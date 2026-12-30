@@ -1,6 +1,8 @@
+using System.Data.Common;
 using AutoCompass.Garage;
 using AutoCompass.Transactions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
@@ -111,6 +113,60 @@ public sealed class PaymentChangePersistenceTests(RefuelingFixture fixture)
         await using var garage = fixture.Garage();
         var reader = new TransactionHistoryReader(db, new GarageService(garage, clock), clock);
         return (await reader.ReadAsync(owner, row.VehicleId, selection, default))!;
+    }
+
+    private sealed class AfterFirstRead(Func<Task> action) : DbCommandInterceptor
+    {
+        public bool Ran { get; private set; }
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Ran)
+            {
+                Ran = true;
+                await action();
+            }
+            return result;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListAndOdometerShareSnapshotAcrossConcurrentDeletion(bool fuel)
+    {
+        var row = await Seed(fuel);
+        // Commit the deletion on another connection after PostgreSQL has selected the list.
+        var between = new AfterFirstRead(async () =>
+            Assert.True((await Delete(row, new(Guid.NewGuid(), row.Version, true))).Applied));
+        await using var source = fixture.Open();
+        await using var db = new TransactionsDbContext(new DbContextOptionsBuilder<TransactionsDbContext>()
+            .UseNpgsql(source.Database.GetConnectionString()).AddInterceptors(between).Options);
+        await using var garage = fixture.Garage();
+        var reader = new GarageService(garage, clock);
+
+        async Task<(Guid[] Ids, long Current)> Read()
+        {
+            if (fuel)
+            {
+                var fills = await new RefuelingService(db, reader, clock, fixture.Protection)
+                    .ListAsync(owner, row.VehicleId, default);
+                return (fills!.Items.Select(x => x.Id).ToArray(), fills.CurrentOdometer);
+            }
+            var expenses = await new ExpenseService(db, reader, clock, fixture.Protection)
+                .ListAsync(owner, row.VehicleId, default);
+            return (expenses!.Items.Select(x => x.Id).ToArray(), expenses.CurrentOdometer);
+        }
+
+        var before = await Read();
+        Assert.True(between.Ran);
+        Assert.Equal(row.Id, Assert.Single(before.Ids));
+        Assert.Equal(48100, before.Current);
+        var after = await Read();
+        Assert.Empty(after.Ids);
+        Assert.Equal(48000, after.Current);
     }
 
     [Fact]

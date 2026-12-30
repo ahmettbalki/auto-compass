@@ -1,3 +1,4 @@
+using System.Data;
 using AutoCompass.Garage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -36,9 +37,11 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
     {
         var purchase = await garage.ReadAsync(owner, vehicle, ct);
         if (purchase is null) return null;
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var rows = await Owned(owner).Where(x => x.VehicleId == vehicle)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Sequence).ToListAsync(ct);
         var current = await history.Current(owner, vehicle, purchase.Odometer, ct);
+        await snapshot.CommitAsync(ct);
         return new(RefuelingRules.Today(clock), purchase.PurchasedOn, current, rows.Select(View).ToList());
     }
 
