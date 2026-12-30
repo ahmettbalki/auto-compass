@@ -44,6 +44,16 @@ Seçili araçta varsayılan dönem Türkiye'de geçerli ay, kategori Tümü'dür
 
 Kullanım gideri yalnızca dönem ve kategoriyle eşleşen kayıtların ödenen tutarlarını içerir. Alıştan bugüne seçeneğinde alış bedeli ayrıca gösterilir ve bir kez eklenir. Tümü için “Genel toplam”, tek kategori için örneğin “Bakım ve alış bedeli” etiketi kullanılır. Aynı günleri özel aralıkla seçmek alış bedelini eklemez.
 
+## Ödemeyi düzeltme ve silme
+
+İşlem geçmişi, Dolumlar ve Giderler listelerinden açılan ayrıntıda **Düzenle** ve **Sil** bulunur. Düzeltme aracın, işlem türünün ve ilk kayıt sırasının değişmesine yol açmaz. Bakım gideri Onarım olarak düzeltilebilir. Gider doluma dönüştürülemez. Alış kaydı bu işlemlerin dışındadır.
+
+Yeni tarihi ve kilometreyi denetlerken eski ödemeyi sayaçlardan çıkar. Önceki sayaç yoksa alt sınır alış kilometresidir. Aynı kaydı benzer ödeme aramasından da çıkar. Başka bir ödeme eşleşirse kullanıcı ayrı ödeme olduğunu onayladığında yalnızca düzenlediği kayıt değişir. Dolumda hesaplanan tutar farklıysa farkı göster ve ödenen tutarı kullan.
+
+Silmeden önce araç, tarih, kategori, tutar ve geri alınamazlık uyarısı gösterilir. Başka cihazdaki düzeltme önceki onayı geçersiz kılar. Kullanıcı güncel kaydı kabul edebilir veya kendi değişikliğini tekrar kontrol edip onaylayabilir. Silme için güncel kayıt ayrıca incelenip yeniden onaylanır.
+
+Düzeltme veya silme kesinleştiğinde aynı araç, dönem ve kategoriyle listeyi yeniden oku. Başka cihazda silinen kaydı da listeden çıkar. Son sayaç kalktığında kalan en güncel sayaç, hiç sayaç yoksa alış kilometresi geçerlidir. Son ödeme silindiğinde kullanım gideri sıfır olur. Alıştan bugüne genel toplam alış bedelidir.
+
 ## Key domain invariants
 
 Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve ona ait dolum veya gider ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Ayrıntı için ek ödeme oluşmaz.

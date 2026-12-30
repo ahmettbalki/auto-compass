@@ -47,6 +47,14 @@ Reports, Transactions modülünün ITransactionHistoryReader sözleşmesini kull
 
 Mobil istemci sonuçları oturuma, araca ve son isteğe bağlar. Yeni seçime geçerken eski sonucu gizler. Aynı seçimin geçici yenileme hatasında önceki satırları ve toplamı birlikte korur. Erişim kaybında hepsini temizler.
 
+## Ödeme değişiklikleri
+
+`PaymentChanges` geçişi mevcut ödemeleri sürüm 1 ile başlatır. `PaymentChangeService` ön kontrolde yazmaz. Onayda istek kimliği için taslak kilidini, ardından araç kilidini alır. Hesap ve araç sahipliği doğrulandıktan sonra aynı istek için başarı kaydını sürümden önce arar. Aynı istek tekrarlanırsa daha yeni bir sürümü değiştirmeden önceki başarıyı bildirir.
+
+Yeni istekte sürümü ve düzenlemede alanları, sayaç komşularını ve benzer ödeme onayını kilit altında denetler. Düzenleme mevcut ödeme sürümünü bir artırır. Silme ödemeyi ve ayrıntıyı kaldırır. Bu değişiklikler ile istek sonucu aynı PostgreSQL işlemi içinde kesinleşir. Kullanılmış taslak kalır. Silinmiş bir ödeme eski oluşturma isteğiyle geri getirilemez.
+
+`GarageHost` üç girişe aynı `PaymentChangeApi` örneğini verir. `PaymentDetail` ve `PaymentChangeScreen` kayıt kimliği, araç ve sürümle çalışır. `PaymentChangeController` belirsiz yazma sonucunda gövdeyi ve istek kimliğini aynı oturumda korur. Yeni bir onay yeni kimlik alır. Kesinleşen değişiklikte veya başka cihazdaki silinmede önceki liste ve toplam hemen temizlenir. Yenileme hatasında işlem sonucu görünür kalır ve yeniden deneme yalnızca listeyi okur.
+
 ## Deliberately out of scope
 
 v1 hesap, çoklu araç, eşitleme, alış, üç giriş yöntemi, karne, tüketim ve aylık tahmin bildirimini kapsar. Bakım, sigorta ve muayene hatırlatmaları ile dışa aktarım v2, aile paylaşımı v3 kapsamındadır. Banka bağlantısı, otomatik araç verisi, servis randevusu, ödeme ve ticari filo yönetimi kapsam dışıdır.

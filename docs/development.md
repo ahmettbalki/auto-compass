@@ -42,6 +42,20 @@ Yalnız açık ayrı alım onayında `separateFrom` alanına gösterilen önceki
 
 `date` Türkiye takviminde YYYY-AA-GG biçimindedir. `milliliters`, `amountCents` ve isteğe bağlı `unitPriceTenThousandths` sırasıyla mililitre, kuruş ve TL/L değerinin on binde biri cinsinden tam sayılardır. `calculatedCents` büyük değerleri korumak için metin olarak döner. Ödeme için kullanıcının onayladığı `amountCents` geçerlidir.
 
+## Ödeme düzenleme ve silme
+
+Transactions veritabanında `PaymentChanges` geçişini uygula. Dolum ve gider ayrıntısı için mevcut GET uçlarından `id`, `vehicleId`, `version` ve `input` alanlarını oku. `input.draftId` ilk taslağa aittir ve düzenlemede korunur.
+
+Aşağıdaki yollar `/api/v1/transactions/vehicles/{vehicle}/payments/{id}` altındadır. HTTPS üzerinden oturum belirteciyle POST gönder.
+
+| Yol | Gövde | Başarılı yanıt |
+|---|---|---|
+| `/preview` | `version` ile `expense` veya `refueling` alanlarından yalnız biri. Değer ilgili türün tam girdisidir. | `preview` içinde hesaplanan kuruş, benzer ödeme ve varsa onay belirteci |
+| `/edit` | Yeni `requestId` ve `edit` içinde ön kontroldeki gövde. Ayrı ödeme onayında ayrıca `separateFrom` ve `confirmationToken`. | `applied` doğru, önceki başarı tekrarlandığında `replayed` doğru |
+| `/delete` | Yeni `requestId`, incelenen `version` ve açık onayla `confirmDelete=true` | Düzenlemeyle aynı başarı alanları |
+
+400 alan veya istek hatasını, 401 geçersiz oturumu, 404 erişilemeyen kaydı belirtir. 409 yanıtında `version_conflict` güncel kaydı `current` içinde, `duplicate_changed` yenilenen kontrolü `preview` içinde verir. `request_conflict` aynı kimlikle farklı istek gönderildiğini bildirir. 410 ve `deleted` gelirse ayrıntıyı kapatıp listeyi yenile. Kaybolan yazma yanıtında aynı gövde ve kimlikle tekrar dene.
+
 ## Otomatik doğrulama
 
 Git Bash veya Linux kabuğunda depo kökünden çalış. global.json için .NET SDK 10.0.405, Flutter 3.50.3 stable (Dart 3.14.3) ve tam profilde Linux konteynerlerini çalıştıran Docker gerekir. İlk koşuda NuGet, pub.dev, Flutter eserleri ve konteyner kayıt deposuna erişim gerekir. Windows'ta Docker Desktop'ı aç, docker info ile Linux motorunu doğrula. DOCKER_HOST değerini elle değiştirmeden Testcontainers'ın yerel bağlantıyı algılamasına izin ver.
