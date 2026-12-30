@@ -24,7 +24,7 @@ public sealed class GarageService(GarageDbContext db, TimeProvider clock) : IVeh
     public Task<VehiclePurchase?> ReadAsync(Guid accountId, Guid vehicleId, CancellationToken ct) =>
         db.Vehicles.AsNoTracking()
             .Where(v => v.Id == vehicleId && v.AccountId == accountId)
-            .Select(v => new VehiclePurchase(v.Purchase.PurchasedOn, v.Purchase.Odometer))
+            .Select(v => new VehiclePurchase(v.Purchase.PurchasedOn, v.Purchase.Odometer, v.Purchase.Price))
             .SingleOrDefaultAsync(ct);
 
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
