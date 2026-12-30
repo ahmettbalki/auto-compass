@@ -1,11 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../transactions/payment_change_models.dart';
 import 'refueling_controller.dart';
 import 'refueling_models.dart';
 
 class RefuelingForm extends StatefulWidget {
-  const RefuelingForm(this.controller, {super.key});
-  final RefuelingController controller;
+  RefuelingForm(RefuelingController c, {super.key})
+    : controller = PaymentFormData(
+        input: c.input,
+        purchase: c.list!.purchase,
+        busy: c.busy,
+        error: c.error,
+        dateError: c.dateError,
+        check: c.check,
+        edit: c.edit,
+        cancel: c.cancel,
+      );
+  const RefuelingForm.change(this.controller, {super.key});
+  final PaymentFormData controller;
   @override
   State<RefuelingForm> createState() => _RefuelingFormState();
 }
@@ -35,10 +47,10 @@ class _RefuelingFormState extends State<RefuelingForm> {
   String? validate(String key, String s) {
     if (key == 'date') {
       final d = isoDay(s);
-      final list = widget.controller.list!;
+      final purchase = widget.controller.purchase;
       // The server checks today's upper bound when the form crosses midnight.
-      if (d == null || d.compareTo(list.purchase) < 0) {
-        return '${displayDay(list.purchase)} veya sonrası için geçerli bir tarih girin.';
+      if (d == null || d.compareTo(purchase) < 0) {
+        return '${displayDay(purchase)} veya sonrası için geçerli bir tarih girin.';
       }
     } else if (key == 'fuelType' || key == 'station') {
       final max = key == 'fuelType' ? 40 : 120;

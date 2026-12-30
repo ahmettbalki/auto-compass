@@ -2,6 +2,26 @@ import '../expenses/expense_models.dart';
 
 typedef PaymentJson = Map<String, dynamic>;
 
+class PaymentFormData {
+  const PaymentFormData({
+    required this.input,
+    required this.purchase,
+    required this.busy,
+    required this.error,
+    required this.dateError,
+    required this.check,
+    required this.edit,
+    required this.cancel,
+  });
+
+  final PaymentJson? input;
+  final String purchase;
+  final bool busy;
+  final String? error, dateError;
+  final Future<void> Function(PaymentJson) check;
+  final void Function() edit, cancel;
+}
+
 enum ChangeAction { preview, edit, delete }
 
 class PaymentSnapshot {
