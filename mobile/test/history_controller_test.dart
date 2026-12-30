@@ -8,6 +8,57 @@ import 'garage_controller_test.dart';
 import 'history_fakes.dart';
 
 void main() {
+  for (final code in ['forbidden', 'not_found']) {
+    test('late $code after returning from detail clears the vehicle', () async {
+      final api = HistoryFake();
+      final c = HistoryController(await signedInGarageAccount(), api, 'clio');
+      await c.load();
+      api.delay = Completer<void>();
+      final opening = c.open(c.result!.rows.first);
+      c.close();
+      expect(c.result!.running, BigInt.from(365050));
+      api.failure = code;
+      api.delay!.complete();
+      await opening;
+      expect(c.result, isNull);
+      expect(c.opened, isNull);
+      expect(c.detail, isNull);
+      expect(c.purchase, isNull);
+      expect(c.error, contains('erişilemiyor'));
+      c.dispose();
+    });
+  }
+
+  test('late successful detail cannot reopen a closed payment', () async {
+    final api = HistoryFake();
+    final c = HistoryController(await signedInGarageAccount(), api, 'clio');
+    await c.load();
+    api.delay = Completer<void>();
+    final opening = c.open(c.result!.rows.first);
+    c.close();
+    api.delay!.complete();
+    await opening;
+    expect(c.result!.running, BigInt.from(365050));
+    expect(c.opened, isNull);
+    expect(c.detail, isNull);
+    expect(c.error, isNull);
+    c.dispose();
+  });
+
+  test('late denial after disposal does not notify a closed screen', () async {
+    final api = HistoryFake();
+    final c = HistoryController(await signedInGarageAccount(), api, 'clio');
+    await c.load();
+    api.delay = Completer<void>();
+    final opening = c.open(c.result!.rows.first);
+    c.dispose();
+    api.failure = 'forbidden';
+    api.delay!.complete();
+    await opening;
+    expect(c.error, isNull);
+    expect(c.result, isNull);
+  });
+
   test('refresh is atomic and stale filter results are ignored', () async {
     final api = HistoryFake()..failure = 'network';
     final c = HistoryController(await signedInGarageAccount(), api, 'clio');

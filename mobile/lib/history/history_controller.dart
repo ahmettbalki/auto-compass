@@ -103,7 +103,8 @@ class HistoryController extends ChangeNotifier {
       final apply = await read();
       if (serial == _serial) apply();
     } catch (e) {
-      if (serial != _serial) return;
+      // Closing a detail supersedes its content, but cannot restore access.
+      if (ended) return;
       final code = e is AccountFailure ? e.code : 'network';
       if (const {'session_invalid', 'forbidden', 'not_found'}.contains(code)) {
         _clear();
@@ -111,6 +112,7 @@ class HistoryController extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      if (serial != _serial) return;
       error = switch (code) {
         'invalid_filter' => 'Tarih ve kategori seçimini kontrol edin.',
         'rate_limit' => 'Biraz bekleyip yeniden deneyin.',
