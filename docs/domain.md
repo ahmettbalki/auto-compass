@@ -38,6 +38,12 @@ Kaynak: Araç Karnesi Alan Tanım Dokümanı v1.4 ve kurulum görüşmesi. Araç
 
 Dolum ve gider listeleri ayrıdır. Kilometre denetimi her ikisini kapsar. Önceki sayaç gününün en yüksek ve sonraki sayaç gününün en düşük değerleri dahil sınırdır. Aynı günün en büyük değeri gün sonu sayacıdır. Kilometresi olmayan işlemler sayacı değiştirmez.
 
+## Birleşik işlem geçmişi
+
+Seçili araçta varsayılan dönem Türkiye'de geçerli ay, kategori Tümü'dür. Aylar alış ayından başlar. Özel aralığın iki günü de dahildir ve aynı gün seçilebilir. İşlemler ödeme gününe, eşitlikte kayıt sırasına göre yeniden eskiye dizilir. Henüz ödemesi olmayan araçla seçime uyan ödemesi olmayan araç farklı mesajlar gösterir.
+
+Kullanım gideri yalnızca dönem ve kategoriyle eşleşen kayıtların ödenen tutarlarını içerir. Alıştan bugüne seçeneğinde alış bedeli ayrıca gösterilir ve bir kez eklenir. Tümü için “Genel toplam”, tek kategori için örneğin “Bakım ve alış bedeli” etiketi kullanılır. Aynı günleri özel aralıkla seçmek alış bedelini eklemez.
+
 ## Key domain invariants
 
 Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Taslak toplama girmez. Bir taslak en fazla bir işlem üretir. Tekil kısıtla korunan işlem ve ona ait dolum veya gider ayrıntısı birlikte yazılır. Tekrar aynı sonucu döndürür. Ayrıntı için ek ödeme oluşmaz.

@@ -27,7 +27,7 @@ public sealed class RefuelingAccessTests(RefuelingFixture fixture)
         var request = GarageExample.Request();
         var id = (await service.CreateAsync(owner, request, default)).Vehicle!.Id;
         IVehiclePurchaseReader reader = service;
-        Assert.Equal(new VehiclePurchase(request.PurchasedOn, request.Odometer),
+        Assert.Equal(new VehiclePurchase(request.PurchasedOn, request.Odometer, request.PriceCents / 100m),
             await reader.ReadAsync(owner, id, default));
         Assert.Null(await reader.ReadAsync(Guid.NewGuid(), id, default));
         Assert.Null(await reader.ReadAsync(owner, Guid.NewGuid(), default));

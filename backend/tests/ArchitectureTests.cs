@@ -21,6 +21,22 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void ReportsReadOnlyThroughHistoryContracts()
+    {
+        var architecture = new ArchLoader().LoadAssemblies(typeof(Account).Assembly).Build();
+        var reports = Types().That().ResideInNamespaceMatching(@"^AutoCompass\.Reports(\.|$)");
+        var internals = Types().That().ResideInNamespaceMatching(@"^AutoCompass\.(Garage|Transactions)(\.|$)")
+            .And().DoNotHaveFullName(typeof(AutoCompass.Transactions.ITransactionHistoryReader).FullName!)
+            .And().DoNotHaveFullName(typeof(AutoCompass.Transactions.HistorySelection).FullName!)
+            .And().DoNotHaveFullName(typeof(AutoCompass.Transactions.HistoryItem).FullName!)
+            .And().DoNotHaveFullName(typeof(AutoCompass.Transactions.HistorySnapshot).FullName!)
+            .And().DoNotHaveFullName(typeof(AutoCompass.Transactions.InvalidHistoryFilterException).FullName!);
+        reports.Should().NotDependOnAny(internals).Check(architecture);
+        Types().That().ResideInNamespaceMatching(@"^AutoCompass\.(Garage|Transactions)(\.|$)")
+            .Should().NotDependOnAny(reports).Check(architecture);
+    }
+
+    [Fact]
     public void OnlyIdentityMayUseItsPersistenceAndDeliveryTypes()
     {
         var architecture = new ArchLoader().LoadAssemblies(typeof(Account).Assembly).Build();

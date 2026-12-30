@@ -11,5 +11,6 @@ await using var app = builder.Build();
 app.MapReadiness();
 app.UseGarage();
 app.UseTransactions();
+AutoCompass.Reports.ReportsModule.MapHistory(app);
 app.UseAccounts();
 await app.RunAsync();
