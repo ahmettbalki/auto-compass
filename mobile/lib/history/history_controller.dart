@@ -1,0 +1,126 @@
+import 'package:flutter/foundation.dart';
+
+import '../account/account_api.dart';
+import '../account/account_controller.dart';
+import 'history_api.dart';
+import 'history_models.dart';
+
+class HistoryController extends ChangeNotifier {
+  HistoryController(this.account, this.api, this.vehicle)
+    : owner = account.accountId! {
+    account.addListener(_changed);
+  }
+  final AccountController account;
+  final HistoryApi api;
+  final String vehicle, owner;
+  HistoryResult? result;
+  HistoryFilter filter = const HistoryFilter();
+  String? today, purchase, error;
+  bool busy = false, ended = false;
+  int _serial = 0;
+  PaymentRow? opened;
+  Map<String, dynamic>? detail;
+
+  void _changed() {
+    if (ended || account.accountId == owner) return;
+    _clear();
+    notifyListeners();
+  }
+
+  void _clear() {
+    ended = true;
+    _serial++;
+    account.removeListener(_changed);
+    result = null;
+    opened = null;
+    detail = null;
+    today = purchase = error = null;
+    filter = const HistoryFilter();
+    busy = false;
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    super.dispose();
+  }
+
+  Future<void> load([HistoryFilter? next]) async {
+    if (ended) return;
+    if (next != null) {
+      filter = next;
+      result = null;
+    }
+    opened = null;
+    detail = null;
+    final request = filter;
+    await _run(() async {
+      final data = await account.authorized(
+        (token) => api.list(token, vehicle, request),
+      );
+      return () {
+        if (data.vehicle != vehicle) throw const AccountFailure('not_found');
+        result = data;
+        filter = data.filter;
+        today = data.today;
+        purchase = data.purchase;
+      };
+    });
+  }
+
+  Future<void> open(PaymentRow row) async {
+    if (ended || busy || result?.rows.contains(row) != true) return;
+    opened = row;
+    await _run(() async {
+      final input = await account.authorized(
+        (token) => api.detail(token, vehicle, row),
+      );
+      return () {
+        if (input['date'] != row.date || input['amountCents'] != row.cents) {
+          throw const FormatException();
+        }
+        detail = input;
+      };
+    });
+  }
+
+  void close() {
+    if (ended) return;
+    _serial++;
+    busy = false;
+    opened = null;
+    detail = null;
+    error = null;
+    notifyListeners();
+  }
+
+  Future<void> _run(Future<VoidCallback> Function() read) async {
+    final serial = ++_serial;
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      final apply = await read();
+      if (serial == _serial) apply();
+    } catch (e) {
+      if (serial != _serial) return;
+      final code = e is AccountFailure ? e.code : 'network';
+      if (const {'session_invalid', 'forbidden', 'not_found'}.contains(code)) {
+        _clear();
+        error = 'Bu aracın işlem geçmişine erişilemiyor.';
+        notifyListeners();
+        return;
+      }
+      error = switch (code) {
+        'invalid_filter' => 'Tarih ve kategori seçimini kontrol edin.',
+        'rate_limit' => 'Biraz bekleyip yeniden deneyin.',
+        _ => 'İşlemler alınamadı. Bağlantınızı kontrol edin.',
+      };
+    } finally {
+      if (serial == _serial) {
+        busy = false;
+        notifyListeners();
+      }
+    }
+  }
+}
