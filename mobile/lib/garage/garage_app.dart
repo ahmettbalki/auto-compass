@@ -8,6 +8,8 @@ import '../expenses/expense_api.dart';
 import '../expenses/expense_screen.dart';
 import '../refueling/refueling_api.dart';
 import '../refueling/refueling_screen.dart';
+import '../history/history_api.dart';
+import '../history/history_screen.dart';
 import 'garage_api.dart';
 import 'garage_controller.dart';
 import 'vehicle_form.dart';
@@ -21,10 +23,12 @@ class GarageHost extends StatefulWidget {
     this.selection,
     this.refuelingApi,
     this.expenseApi,
+    this.historyApi,
   });
   final AccountController account;
   final GarageApi? api;
   final ExpenseApi? expenseApi;
+  final HistoryApi? historyApi;
   final RefuelingApi? refuelingApi;
   final VehicleSelectionStore? selection;
 
@@ -45,6 +49,7 @@ class _GarageHostState extends State<GarageHost> {
   bool adding = false;
   bool refueling = false;
   bool expenses = false;
+  bool history = false;
   bool startFuel = false;
 
   @override
@@ -70,6 +75,16 @@ class _GarageHostState extends State<GarageHost> {
       final selected = garage.vehicles
           .where((item) => item['id'] == garage.selectedId)
           .firstOrNull;
+      if (history && selected != null) {
+        return HistoryScreen(
+          key: ValueKey(garage.selectedId),
+          account: widget.account,
+          api: widget.historyApi,
+          vehicle: selected['id'] as String,
+          name: "${selected['brand']} ${selected['model']}",
+          onBack: () => setState(() => history = false),
+        );
+      }
       if (expenses && selected != null) {
         return ExpenseScreen(
           key: ValueKey(garage.selectedId),
@@ -202,6 +217,13 @@ class _GarageHostState extends State<GarageHost> {
                   ? null
                   : () => setState(() => expenses = true),
               child: const Text('Giderler'),
+            ),
+          if (selected != null)
+            OutlinedButton(
+              onPressed: garage.selecting
+                  ? null
+                  : () => setState(() => history = true),
+              child: const Text('İşlem geçmişi'),
             ),
         ],
       );
