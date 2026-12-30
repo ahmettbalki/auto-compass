@@ -6,7 +6,16 @@ import '../refueling/refueling_models.dart' show newDraftId;
 import 'payment_change_api.dart';
 import 'payment_change_models.dart';
 
-enum ChangeOutcome { edited, deleted, alreadyDeleted, denied }
+enum ChangeOutcome {
+  edited('Değişiklikler kaydedildi.'),
+  deleted('Ödeme silindi.'),
+  alreadyDeleted('Bu ödeme başka bir cihazda silinmiş.'),
+  updatedElsewhere('Bu ödeme başka bir cihazda güncellendi.'),
+  denied('Bu aracın kayıtlarına erişilemiyor.');
+
+  const ChangeOutcome(this.message);
+  final String message;
+}
 
 class PaymentChangeController extends ChangeNotifier {
   PaymentChangeController(this.account, this.api, PaymentSnapshot payment)

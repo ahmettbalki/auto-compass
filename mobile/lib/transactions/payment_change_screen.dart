@@ -2,13 +2,95 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
 import '../expenses/expense_form.dart';
-import '../expenses/expense_screen.dart' show ExpenseSummary;
 import '../refueling/refueling_form.dart';
 import '../refueling/refueling_models.dart' show money;
-import '../refueling/refueling_screen.dart' show FuelSummary;
 import 'payment_change_api.dart';
 import 'payment_change_controller.dart';
 import 'payment_change_models.dart';
+
+class PaymentDetail extends StatefulWidget {
+  const PaymentDetail({
+    super.key,
+    required this.account,
+    required this.api,
+    required this.payment,
+    required this.name,
+    required this.purchase,
+    required this.onChanged,
+    required this.onBack,
+    this.notice,
+  });
+
+  final AccountController account;
+  final PaymentChangeApi api;
+  final PaymentSnapshot payment;
+  final String name, purchase;
+  final String? notice;
+  final ValueChanged<ChangeOutcome> onChanged;
+  final VoidCallback onBack;
+
+  @override
+  State<PaymentDetail> createState() => _PaymentDetailState();
+}
+
+class _PaymentDetailState extends State<PaymentDetail> {
+  ChangeAction? action;
+
+  void _exit(ChangeOutcome? outcome, PaymentSnapshot? detail) {
+    if (outcome != null) {
+      widget.onChanged(outcome);
+    } else if (detail != null && detail.version != widget.payment.version) {
+      widget.onChanged(ChangeOutcome.updatedElsewhere);
+    } else {
+      setState(() => action = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final payment = widget.payment;
+    if (action != null) {
+      return PaymentChangeScreen(
+        account: widget.account,
+        api: widget.api,
+        payment: payment,
+        name: widget.name,
+        purchase: widget.purchase,
+        deleting: action == ChangeAction.delete,
+        onExit: _exit,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            '${widget.name} • ${payment.fuel ? 'Dolum' : 'Gider'} ayrıntısı',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (widget.notice case final message?)
+          Semantics(liveRegion: true, child: Text(message)),
+        if (payment.fuel)
+          FuelSummary(payment.input)
+        else
+          ExpenseSummary(payment.input),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: () => setState(() => action = ChangeAction.edit),
+          child: const Text('Düzenle'),
+        ),
+        OutlinedButton(
+          onPressed: () => setState(() => action = ChangeAction.delete),
+          child: const Text('Sil'),
+        ),
+        TextButton(onPressed: widget.onBack, child: const Text('Listeye dön')),
+      ],
+    );
+  }
+}
 
 class PaymentChangeScreen extends StatefulWidget {
   const PaymentChangeScreen({

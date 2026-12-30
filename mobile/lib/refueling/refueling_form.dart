@@ -155,3 +155,30 @@ class _RefuelingFormState extends State<RefuelingForm> {
     );
   }
 }
+
+class FuelSummary extends StatelessWidget {
+  const FuelSummary(this.input, {super.key});
+  final FuelJson input;
+  @override
+  Widget build(BuildContext context) {
+    final tank = switch (input['tank']) {
+      'full' => 'Tam',
+      'partial' => 'Kısmi',
+      _ => 'Bilinmiyor',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tarih • ${displayDay(input['date'])}'),
+        Text('Yakıt • ${input['fuelType']}'),
+        Text('Litre • ${decimalText(input['milliliters'], 3)} L'),
+        Text('Ödenen • ${money(input['amountCents'])}'),
+        Text('İstasyon • ${input['station'] ?? 'Girilmedi'}'),
+        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
+        if (input['unitPriceTenThousandths'] case final price?)
+          Text('Birim fiyat • ${decimalText(price, 4)} TL/L'),
+        Text('Depo • $tank'),
+      ],
+    );
+  }
+}

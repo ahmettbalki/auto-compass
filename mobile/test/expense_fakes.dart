@@ -12,6 +12,7 @@ ExpenseJson sampleExpense() => {
 
 class ExpenseFake implements ExpenseApi {
   String today = '2026-12-23';
+  int current = 48000;
   @override
   Uri get baseUri => Uri.parse('https://example.invalid');
   final rows = <ExpenseEntry>[];
@@ -28,7 +29,7 @@ class ExpenseFake implements ExpenseApi {
     return ExpenseList(
       today,
       '2026-12-01',
-      48000,
+      current,
       rows.where((e) => e.vehicle == vehicle).toList(),
     );
   }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:auto_compass/account/account_controller.dart';
+import 'package:auto_compass/garage/garage_app.dart';
+import 'package:auto_compass/history/history_models.dart';
 import 'package:auto_compass/transactions/payment_change_controller.dart';
 import 'package:auto_compass/transactions/payment_change_models.dart';
 import 'package:auto_compass/transactions/payment_change_screen.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'garage_controller_test.dart';
+import 'history_flow_test.dart' show tapHistory;
 import 'payment_change_fakes.dart';
 import 'refueling_flow_test.dart' show fuelTap;
 
@@ -56,7 +59,251 @@ class ChangeHarness {
   }
 }
 
+Future<GarageChanges> showChanges(
+  WidgetTester t,
+  String entry, {
+  Size size = const Size(360, 800),
+}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.resetPhysicalSize);
+  addTearDown(t.view.resetDevicePixelRatio);
+  final account = await signedInGarageAccount();
+  addTearDown(account.dispose);
+  final api = GarageChanges();
+  final garage = GarageFakeApi()
+    ..vehicles.add({
+      'id': 'clio',
+      'brand': 'Renault',
+      'model': 'Clio',
+      'modelYear': 2020,
+      'fuelType': 'Benzin',
+      'priceCents': 85000000,
+    });
+  await t.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(colorSchemeSeed: const Color(0xff075c56)),
+      home: Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 416),
+              child: GarageHost(
+                account: account,
+                api: garage,
+                selection: GarageMemorySelection(),
+                changeApi: api,
+                historyApi: api.history,
+                expenseApi: api.expenses,
+                refuelingApi: api.fuel,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  await tapHistory(t, entry);
+  return api;
+}
+
+const changeEntries = {
+  'İşlem geçmişi': '10.12.2026 • Bakım',
+  'Dolumlar': '16.12.2026 • Benzin',
+  'Giderler': '10.12.2026 • Bakım',
+};
+
+void garageChangeTests() {
+  for (final entry in changeEntries.entries) {
+    testWidgets(
+      '${entry.key} clears stale data on failed refresh and retries only the read',
+      (t) async {
+        final api = await showChanges(t, entry.key);
+        Future<void> tap(String label) => tapHistory(t, label);
+        await tap(entry.value);
+        await tap('Düzenle');
+        await t.enterText(find.byKey(const ValueKey('amountCents')), '2100');
+        await t.enterText(find.byKey(const ValueKey('odometer')), '48900');
+        await tap('Kontrol et');
+        api.history.failure = 'network';
+        api.expenses.fail = api.fuel.fail = true;
+        await tap('Değişiklikleri kaydet');
+        expect(find.text('Değişiklikler kaydedildi.'), findsOneWidget);
+        expect(find.textContaining('yenilenemedi'), findsOneWidget);
+        expect(find.text(entry.value), findsNothing);
+        expect(find.text('3.650,50 TL'), findsNothing);
+        expect(find.textContaining('Güncel kilometre'), findsNothing);
+        expect(find.text('Değişiklikleri kaydet'), findsNothing);
+        api.history.failure = null;
+        api.expenses.fail = api.fuel.fail = false;
+        api.expenses.current = api.fuel.current = 48900;
+        await tap('Yeniden dene');
+        expect(find.textContaining('yenilenemedi'), findsNothing);
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.textContaining('2.100,00 TL'), findsOneWidget);
+        if (entry.key == 'İşlem geçmişi') {
+          expect(find.text('3.350,50 TL'), findsOneWidget);
+        } else {
+          expect(find.text('Güncel kilometre 48900 km'), findsOneWidget);
+        }
+        expect(api.calls.map((r) => r.$2), [
+          ChangeAction.preview,
+          ChangeAction.edit,
+        ]);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '${entry.key} remote deletion closes the form and removes the old row',
+      (t) async {
+        final api = await showChanges(t, entry.key);
+        await tapHistory(t, entry.value);
+        await tapHistory(t, 'Düzenle');
+        api.remove(entry.key == 'Dolumlar' ? 'fuel1' : 'service');
+        api.replies.add('deleted');
+        await tapHistory(t, 'Kontrol et');
+        expect(
+          find.text('Bu ödeme başka bir cihazda silinmiş.'),
+          findsOneWidget,
+        );
+        expect(find.text(entry.value), findsNothing);
+        expect(find.byType(TextFormField), findsNothing);
+        expect(api.calls.single.$2, ChangeAction.preview);
+        expect(find.text('Renault Clio • ${entry.key}'), findsOneWidget);
+        expect(find.text('Garaja dön'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'moving a payment preserves the month and category and refreshes the expense list',
+    (t) async {
+      final api = await showChanges(t, 'İşlem geçmişi');
+      Future<void> tap(String label) => tapHistory(t, label);
+      await tap('Kategori');
+      await tap('Bakım');
+      await tap('Filtreleri uygula');
+      await tap('10.12.2026 • Bakım');
+      await tap('Düzenle');
+      await tap('Bakım');
+      await tap('Onarım');
+      await t.enterText(find.byKey(const ValueKey('date')), '20.11.2026');
+      await tap('Kontrol et');
+      await tap('Değişiklikleri kaydet');
+      expect(find.text('Aralık 2026'), findsOneWidget);
+      expect(find.text('Bakım'), findsOneWidget);
+      expect(find.text('Bu filtrelere uygun işlem yok.'), findsOneWidget);
+      expect(find.text('0,00 TL'), findsOneWidget);
+      await tap('Ay seçimi');
+      await tap('Kasım 2026');
+      await tap('Kategori');
+      await tap('Onarım');
+      await tap('Filtreleri uygula');
+      expect(find.text('20.11.2026 • Onarım'), findsOneWidget);
+      expect(find.text('2.400,00 TL'), findsNWidgets(2));
+      await tap('Garaja dön');
+      await tap('Giderler');
+      expect(find.text('20.11.2026 • Onarım'), findsOneWidget);
+      expect(find.text('10.12.2026 • Bakım'), findsNothing);
+      expect(api.expenses.rows.single.version, 2);
+    },
+  );
+
+  testWidgets(
+    'last payment leaves only purchase total and retry cannot repeat delete',
+    (t) async {
+      final api = await showChanges(t, 'İşlem geçmişi');
+      Future<void> tap(String label) => tapHistory(t, label);
+      api.remove('fuel1');
+      await tap('Dönem');
+      await tap('Alıştan bugüne');
+      await tap('Filtreleri uygula');
+      await tap('10.12.2026 • Bakım');
+      await tap('Sil');
+      api.history.failure = 'network';
+      await tap('Ödemeyi kalıcı olarak sil');
+      expect(find.text('Ödeme silindi.'), findsOneWidget);
+      expect(find.text('852.400,00 TL'), findsNothing);
+      expect(find.text('2.400,00 TL'), findsNothing);
+      api.history.failure = null;
+      await tap('Yeniden dene');
+      expect(api.calls.single.$2, ChangeAction.delete);
+      expect(find.text('Bu araç için henüz işlem yok.'), findsOneWidget);
+      expect(find.text('0,00 TL'), findsOneWidget);
+      expect(find.text('850.000,00 TL'), findsNWidgets(2));
+      expect(find.text('Alıştan bugüne'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a pending history read hides stale totals after accepting a newer version',
+    (t) async {
+      final api = await showChanges(t, 'İşlem geçmişi');
+      Future<void> tap(String label) => tapHistory(t, label);
+      await tap('Dönem');
+      await tap('Alıştan bugüne');
+      await tap('Filtreleri uygula');
+      await tap('10.12.2026 • Bakım');
+      await tap('Düzenle');
+      final other = samplePayment(id: 'service', version: 2, amount: 210000);
+      api.replies.add(ChangeResult.conflict(other));
+      await tap('Kontrol et');
+      final pending = Completer<void>();
+      api.history.delay = pending;
+      api.history.rows[1] = const PaymentRow(
+        'service',
+        '2026-12-10',
+        'maintenance',
+        210000,
+      );
+      await tap('Güncel kaydı kullan');
+      expect(find.text('İşlemler yükleniyor…'), findsOneWidget);
+      expect(find.text('853.650,50 TL'), findsNothing);
+      expect(find.text('3.650,50 TL'), findsNothing);
+      expect(find.text('10.12.2026 • Bakım'), findsNothing);
+      pending.complete();
+      await t.pumpAndSettle();
+      expect(find.text('3.350,50 TL'), findsOneWidget);
+      expect(find.text('853.350,50 TL'), findsOneWidget);
+      expect(api.calls.single.$2, ChangeAction.preview);
+    },
+  );
+
+  testWidgets(
+    'detail read after remote deletion invalidates the expense list',
+    (t) async {
+      final api = await showChanges(t, 'Giderler');
+      api.remove('service');
+      api.expenses.detailFailure = 'deleted';
+      await tapHistory(t, '10.12.2026 • Bakım');
+      expect(find.text('Bu ödeme başka bir cihazda silinmiş.'), findsOneWidget);
+      expect(find.text('Bu araç için henüz gider yok.'), findsOneWidget);
+      expect(api.calls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'denial while editing hides detail, previous amounts and filters',
+    (t) async {
+      final api = await showChanges(t, 'İşlem geçmişi');
+      await tapHistory(t, '10.12.2026 • Bakım');
+      await tapHistory(t, 'Düzenle');
+      api.replies.add('not_found');
+      await tapHistory(t, 'Kontrol et');
+      expect(find.textContaining('erişilemiyor'), findsOneWidget);
+      expect(find.textContaining('TL'), findsNothing);
+      expect(find.text('Aralık 2026'), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.text('Garaja dön'), findsOneWidget);
+    },
+  );
+}
+
 void main() {
+  garageChangeTests();
   testWidgets(
     'fuel prefill, clear station, compare price and retry the paid amount',
     (t) async {

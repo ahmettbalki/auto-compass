@@ -14,6 +14,7 @@ FuelJson sampleFuel() => {
 
 class FuelFake implements RefuelingApi {
   String today = '2026-12-23';
+  int current = 48000;
   @override
   Uri get baseUri => Uri.parse('https://example.invalid');
   final rows = <FuelEntry>[];
@@ -30,7 +31,7 @@ class FuelFake implements RefuelingApi {
     return FuelList(
       today,
       '2026-12-01',
-      48000,
+      current,
       rows.where((e) => e.vehicle == vehicle).toList(),
     );
   }

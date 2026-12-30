@@ -165,3 +165,22 @@ class _ExpenseFormState extends State<ExpenseForm> {
     );
   }
 }
+
+class ExpenseSummary extends StatelessWidget {
+  const ExpenseSummary(this.input, {super.key});
+  final ExpenseJson input;
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tarih • ${displayDay(input['date'])}'),
+        Text('Kategori • ${categories[input['category']]}'),
+        Text('Ödenen • ${money(input['amountCents'])}'),
+        Text('İşletme • ${input['business'] ?? 'Girilmedi'}'),
+        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
+        Text('Açıklama • ${input['description'] ?? 'Girilmedi'}'),
+      ],
+    );
+  }
+}

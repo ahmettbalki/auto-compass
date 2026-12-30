@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_api.dart';
+import '../transactions/payment_change_screen.dart';
 import 'expense_api.dart';
 import 'expense_controller.dart';
 import 'expense_form.dart';
@@ -18,8 +20,10 @@ class ExpenseScreen extends StatefulWidget {
     required this.onBack,
     required this.onFuel,
     this.api,
+    required this.changes,
   });
   final AccountController account;
+  final PaymentChangeApi changes;
   final String vehicle, name;
   final VoidCallback onBack, onFuel;
   final ExpenseApi? api;
@@ -68,6 +72,19 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
       }
       final list = c.list;
       final detail = c.detail;
+      if (c.payment case final payment?) {
+        return PaymentDetail(
+          key: ValueKey(payment.id),
+          account: widget.account,
+          api: widget.changes,
+          payment: payment,
+          name: widget.name,
+          purchase: list!.purchase,
+          notice: c.success,
+          onChanged: c.afterChange,
+          onBack: c.closeDetail,
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -79,10 +96,10 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          if (c.error case final error?)
-            Semantics(liveRegion: true, child: Text(error)),
           if (c.success case final success?)
             Semantics(liveRegion: true, child: Text(success)),
+          if (c.error case final error?)
+            Semantics(liveRegion: true, child: Text(error)),
           if (detail != null) ...[
             ExpenseSummary(detail.input),
             OutlinedButton(
@@ -174,25 +191,6 @@ class _Confirmation extends StatelessWidget {
             child: const Text('Vazgeç'),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class ExpenseSummary extends StatelessWidget {
-  const ExpenseSummary(this.input, {super.key});
-  final ExpenseJson input;
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Tarih • ${displayDay(input['date'])}'),
-        Text('Kategori • ${categories[input['category']]}'),
-        Text('Ödenen • ${money(input['amountCents'])}'),
-        Text('İşletme • ${input['business'] ?? 'Girilmedi'}'),
-        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
-        Text('Açıklama • ${input['description'] ?? 'Girilmedi'}'),
       ],
     );
   }

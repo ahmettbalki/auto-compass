@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_controller.dart';
+import '../transactions/payment_change_models.dart';
 import 'refueling_api.dart';
 import 'refueling_models.dart';
 
@@ -16,6 +18,7 @@ class RefuelingController extends ChangeNotifier {
   bool ended = false, busy = false, uncertain = false;
   FuelList? list;
   FuelEntry? detail;
+  PaymentSnapshot? payment;
   String? error, draftId, success;
   String? dateError;
   FuelJson? input;
@@ -43,6 +46,7 @@ class RefuelingController extends ChangeNotifier {
   }
 
   void _reset() {
+    payment = null;
     dateError = null;
     error = null;
     success = null;
@@ -60,7 +64,7 @@ class RefuelingController extends ChangeNotifier {
     busy = true;
     dateError = null;
     error = null;
-    success = null;
+    if (list != null) success = null;
     notifyListeners();
     try {
       await action();
@@ -76,6 +80,11 @@ class RefuelingController extends ChangeNotifier {
         _clear();
         error = 'Bu aracın kayıtlarına erişilemiyor.';
         notifyListeners();
+        return;
+      }
+      if (list == null && success != null) {
+        error =
+            'Liste yenilenemedi. Bağlantınızı kontrol edip yeniden deneyin.';
         return;
       }
       if (!saving &&
@@ -114,28 +123,70 @@ class RefuelingController extends ChangeNotifier {
     }
   }
 
+  Future<void> afterChange(ChangeOutcome outcome) async {
+    if (ended) return;
+    if (outcome == ChangeOutcome.denied) {
+      _clear();
+      error = outcome.message;
+      notifyListeners();
+      return;
+    }
+    _invalidate(outcome);
+    await load();
+  }
+
+  void _invalidate(ChangeOutcome outcome) {
+    _detailRequest++;
+    detail = null;
+    payment = null;
+    list = null;
+    success = outcome.message;
+  }
+
   Future<void> load() async {
     if (draftId != null) return;
-    await _run(() async {
-      final data = await account.authorized((t) => api.list(t, vehicle));
-      if (data.rows.any((row) => row.vehicle != vehicle)) {
-        throw const AccountFailure('not_found');
-      }
-      if (!ended) list = data;
-    });
+    await _run(_readList);
+  }
+
+  Future<void> _readList() async {
+    final data = await account.authorized((t) => api.list(t, vehicle));
+    if (data.rows.any((row) => row.vehicle != vehicle)) {
+      throw const AccountFailure('not_found');
+    }
+    if (!ended) list = data;
   }
 
   int _detailRequest = 0;
   Future<void> open(String id) => _run(() async {
     final request = ++_detailRequest;
-    final row = await account.authorized((t) => api.detail(t, vehicle, id));
+    late final FuelEntry row;
+    try {
+      row = await account.authorized((t) => api.detail(t, vehicle, id));
+    } on AccountFailure catch (failure) {
+      if (failure.code != 'deleted') rethrow;
+      if (ended || request != _detailRequest) return;
+      if (draftId != null) {
+        preview = null;
+        error = 'Benzer ödeme silinmiş. Bilgileri yeniden kontrol edin.';
+        return;
+      }
+      _invalidate(ChangeOutcome.alreadyDeleted);
+      notifyListeners();
+      await _readList();
+      return;
+    }
     if (row.vehicle != vehicle || row.id != id) {
       throw const AccountFailure('not_found');
     }
-    if (!ended && request == _detailRequest) detail = row;
+    if (ended || request != _detailRequest) return;
+    if (draftId == null) {
+      payment = PaymentSnapshot(id, vehicle, row.version!, true, row.input);
+    }
+    detail = row;
   });
   void closeDetail() {
     _detailRequest++;
+    payment = null;
     detail = null;
     error = null;
     notifyListeners();

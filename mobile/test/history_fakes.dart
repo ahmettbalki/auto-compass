@@ -41,6 +41,7 @@ Map<String, dynamic> historyJson(
 class HistoryFake extends HistoryApi {
   HistoryFake() : super(Uri.parse('https://example.test'));
   String? failure;
+  final updated = <String, PaymentSnapshot>{};
   Completer<void>? delay;
   final rows = <PaymentRow>[
     const PaymentRow('fuel1', '2026-12-16', 'fuel', 125050),
@@ -82,6 +83,7 @@ class HistoryFake extends HistoryApi {
   ) async {
     await delay?.future;
     if (failure != null) throw AccountFailure(failure!);
+    if (updated[row.id] case final saved?) return saved;
     return PaymentSnapshot(row.id, vehicle, 1, row.category == 'fuel', {
       'draftId': 'draft-${row.id}',
       'date': row.date,

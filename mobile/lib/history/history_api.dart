@@ -88,6 +88,6 @@ class HistoryApi {
         );
       }
     }
-    throw const AccountFailure('not_found');
+    throw const AccountFailure('payment_changed');
   }
 }

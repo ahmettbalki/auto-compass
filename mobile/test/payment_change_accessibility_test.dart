@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'payment_change_fakes.dart';
-import 'payment_change_flow_test.dart' show ChangeHarness;
+import 'payment_change_flow_test.dart'
+    show ChangeHarness, changeEntries, showChanges;
 
 Future<void> activate(WidgetTester t, String label) async {
   final target = find.text(label);
@@ -36,8 +37,88 @@ void expectOrder(WidgetTester t, List<String> labels) {
   }
 }
 
+Future<void> typeAmount(WidgetTester t, String value) async {
+  final amount = find.descendant(
+    of: find.byKey(const ValueKey('amountCents')),
+    matching: find.byType(EditableText),
+  );
+  final field = t.widget<EditableText>(amount);
+  for (var i = 0; i < 16 && !field.focusNode.hasPrimaryFocus; i++) {
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+  }
+  expect(field.focusNode.hasPrimaryFocus, isTrue);
+  t.testTextInput.enterText(value);
+  await t.pumpAndSettle();
+}
+
 void main() {
   for (final size in [const Size(360, 800), const Size(900, 1100)]) {
+    for (final entry in changeEntries.entries) {
+      testWidgets(
+        'keyboard edit, validation, comparison and delete from ${entry.key} at $size',
+        (t) async {
+          final semantics = t.ensureSemantics();
+          try {
+            final h = await showChanges(t, entry.key, size: size);
+            Future<void> key(String label) => activate(t, label);
+            await key(entry.value);
+            expectOrder(t, [
+              'Renault Clio',
+              'Tarih •',
+              'Ödenen •',
+              'Düzenle',
+              'Sil',
+              'Listeye dön',
+            ]);
+            await expectLater(t, meetsGuideline(textContrastGuideline));
+            await key('Düzenle');
+            await typeAmount(t, '1,001');
+            await key('Kontrol et');
+            expect(find.textContaining('2 ondalık'), findsOneWidget);
+            expect(h.calls, isEmpty);
+            await typeAmount(t, '2200');
+            final fuel = entry.key == 'Dolumlar';
+            final current = samplePayment(
+              id: fuel ? 'fuel1' : 'service',
+              fuel: fuel,
+              version: 2,
+              amount: 210000,
+            );
+            h.replies.add(ChangeResult.conflict(current));
+            await key('Kontrol et');
+            expectOrder(t, [
+              'Sizin değişikliğiniz',
+              'Ödenen • 2.200,00 TL',
+              'Güncel kayıt',
+              'Ödenen • 2.100,00 TL',
+            ]);
+            await key('Değişikliğimi yeniden kontrol et');
+            await key('Değişiklikleri kaydet');
+            expect(h.calls.last.$3['edit']['version'], 2);
+            expect(find.text('Değişiklikler kaydedildi.'), findsOneWidget);
+            await key(entry.value);
+            await key('Sil');
+            await key('Vazgeç');
+            expect(find.text('Düzenle'), findsOneWidget);
+            expect(h.calls.where((r) => r.$2 == ChangeAction.delete), isEmpty);
+            await key('Sil');
+            await key('Ödemeyi kalıcı olarak sil');
+            expect(h.calls.last.$3['version'], 3);
+            expect(
+              h.calls.where((r) => r.$2 == ChangeAction.delete),
+              hasLength(1),
+            );
+            expect(find.text('Ödeme silindi.'), findsOneWidget);
+            expect(find.text(entry.value), findsNothing);
+            expect(find.text('Renault Clio • ${entry.key}'), findsOneWidget);
+            expect(t.takeException(), isNull);
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
     testWidgets(
       'delete warning, long amount and keyboard cancellation at $size',
       (t) async {
