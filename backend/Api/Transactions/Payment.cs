@@ -3,6 +3,7 @@ namespace AutoCompass.Transactions;
 public sealed class Payment
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
+    public long Version { get; set; } = 1;
     public long Sequence { get; private set; }
     public Guid TransactionDraftId { get; init; }
     public TransactionDraft Draft { get; init; } = null!;

@@ -83,6 +83,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
                 ? new(Saved: previous) : new("draft_conflict");
         }
 
+        if (await history.Consumed(owner, input.DraftId, ct)) return new("draft_conflict");
         var rows = Owned(owner).Where(x => x.VehicleId == vehicle);
         if (!await history.Fits(owner, vehicle, input.Date, input.Odometer, purchase.Odometer, ct))
             return new("invalid_odometer");

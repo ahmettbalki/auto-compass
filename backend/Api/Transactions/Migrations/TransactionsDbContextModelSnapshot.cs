@@ -71,6 +71,12 @@ namespace Api.Transactions.Migrations
                     b.Property<Guid>("VehicleId")
                         .HasColumnType("uuid");
 
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
+
                     b.HasKey("Id");
 
                     b.HasIndex("TransactionDraftId")
@@ -79,6 +85,35 @@ namespace Api.Transactions.Migrations
                     b.HasIndex("VehicleId", "Date", "Odometer");
 
                     b.ToTable("Payments", (string)null);
+                });
+
+            modelBuilder.Entity("AutoCompass.Transactions.PaymentChange", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Deleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AccountId", "RequestId");
+
+                    b.HasIndex("AccountId", "VehicleId", "PaymentId");
+
+                    b.ToTable("PaymentChanges", (string)null);
                 });
 
             modelBuilder.Entity("AutoCompass.Transactions.Refueling", b =>
@@ -175,8 +210,7 @@ namespace Api.Transactions.Migrations
 
             modelBuilder.Entity("AutoCompass.Transactions.TransactionDraft", b =>
                 {
-                    b.Navigation("Payment")
-                        .IsRequired();
+                    b.Navigation("Payment");
                 });
 #pragma warning restore 612, 618
         }

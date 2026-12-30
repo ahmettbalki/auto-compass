@@ -11,6 +11,9 @@ internal sealed class PaymentHistory(TransactionsDbContext db)
         Owned(owner).Include(x => x.Refueling).Include(x => x.Expense)
             .SingleOrDefaultAsync(x => x.Draft.DraftId == draft, ct);
 
+    public Task<bool> Consumed(Guid owner, Guid draft, CancellationToken ct) =>
+        db.Drafts.AnyAsync(x => x.AccountId == owner && x.DraftId == draft, ct);
+
     // Every writer takes these transaction-scoped locks in the same order, across payment types.
     public async Task Lock(Guid draft, Guid vehicle, CancellationToken ct)
     {
