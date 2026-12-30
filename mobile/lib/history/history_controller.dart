@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_models.dart';
 import 'history_api.dart';
 import 'history_models.dart';
 
@@ -20,7 +21,8 @@ class HistoryController extends ChangeNotifier {
   bool busy = false, ended = false;
   int _serial = 0;
   PaymentRow? opened;
-  Map<String, dynamic>? detail;
+  PaymentSnapshot? payment;
+  Map<String, dynamic>? get detail => payment?.input;
 
   void _changed() {
     if (ended || account.accountId == owner) return;
@@ -34,7 +36,7 @@ class HistoryController extends ChangeNotifier {
     account.removeListener(_changed);
     result = null;
     opened = null;
-    detail = null;
+    payment = null;
     today = purchase = _listError = _detailError = null;
     filter = const HistoryFilter();
     busy = false;
@@ -56,7 +58,7 @@ class HistoryController extends ChangeNotifier {
       filter = next;
     }
     opened = null;
-    detail = null;
+    payment = null;
     final request = filter;
     await _run(() async {
       final data = await account.authorized(
@@ -77,14 +79,18 @@ class HistoryController extends ChangeNotifier {
     if (ended || busy || result?.rows.contains(row) != true) return;
     opened = row;
     await _run(() async {
-      final input = await account.authorized(
+      final snapshot = await account.authorized(
         (token) => api.detail(token, vehicle, row),
       );
       return () {
+        if (snapshot.vehicle != vehicle || snapshot.id != row.id) {
+          throw const AccountFailure('not_found');
+        }
+        final input = snapshot.input;
         if (input['date'] != row.date || input['amountCents'] != row.cents) {
           throw const FormatException();
         }
-        detail = input;
+        payment = snapshot;
       };
     });
   }
@@ -94,7 +100,7 @@ class HistoryController extends ChangeNotifier {
     _serial++;
     busy = false;
     opened = null;
-    detail = null;
+    payment = null;
     _detailError = null;
     notifyListeners();
   }

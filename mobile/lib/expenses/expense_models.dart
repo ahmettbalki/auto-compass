@@ -14,7 +14,8 @@ const categories = {
 };
 
 class ExpenseEntry {
-  ExpenseEntry(this.id, this.vehicle, this.input);
+  ExpenseEntry(this.id, this.vehicle, this.input, {this.version});
+  final int? version;
   final String id, vehicle;
   final ExpenseJson input;
   factory ExpenseEntry.fromJson(ExpenseJson data) {
@@ -25,7 +26,12 @@ class ExpenseEntry {
         input['draftId'] is! String) {
       throw const FormatException();
     }
-    return ExpenseEntry(data['id'], data['vehicleId'], Map.unmodifiable(input));
+    return ExpenseEntry(
+      data['id'],
+      data['vehicleId'],
+      Map.unmodifiable(input),
+      version: data['version'] as int?,
+    );
   }
 }
 

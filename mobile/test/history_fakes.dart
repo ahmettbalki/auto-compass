@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_compass/account/account_api.dart';
 import 'package:auto_compass/history/history_api.dart';
 import 'package:auto_compass/history/history_models.dart';
+import 'package:auto_compass/transactions/payment_change_models.dart';
 
 Map<String, dynamic> historyJson(
   HistoryFilter f,
@@ -74,14 +75,15 @@ class HistoryFake extends HistoryApi {
   }
 
   @override
-  Future<Map<String, dynamic>> detail(
+  Future<PaymentSnapshot> detail(
     String token,
     String vehicle,
     PaymentRow row,
   ) async {
     await delay?.future;
     if (failure != null) throw AccountFailure(failure!);
-    return {
+    return PaymentSnapshot(row.id, vehicle, 1, row.category == 'fuel', {
+      'draftId': 'draft-${row.id}',
       'date': row.date,
       'amountCents': row.cents,
       'odometer': 48500,
@@ -95,6 +97,6 @@ class HistoryFake extends HistoryApi {
         'business': 'Örnek Servis',
         'description': 'Yağ değişimi',
       },
-    };
+    });
   }
 }

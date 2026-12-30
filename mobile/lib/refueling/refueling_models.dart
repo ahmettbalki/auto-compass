@@ -55,11 +55,16 @@ BigInt? calculated(FuelJson input) {
 }
 
 class FuelEntry {
-  FuelEntry(this.id, this.vehicle, this.input);
+  FuelEntry(this.id, this.vehicle, this.input, {this.version});
+  final int? version;
   final String id, vehicle;
   final FuelJson input;
-  factory FuelEntry.fromJson(FuelJson data) =>
-      FuelEntry(data['id'], data['vehicleId'], data['input']);
+  factory FuelEntry.fromJson(FuelJson data) => FuelEntry(
+    data['id'],
+    data['vehicleId'],
+    Map.unmodifiable(data['input']),
+    version: data['version'] as int?,
+  );
 }
 
 class FuelList {

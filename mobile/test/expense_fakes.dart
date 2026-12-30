@@ -33,9 +33,18 @@ class ExpenseFake implements ExpenseApi {
     );
   }
 
+  String? detailFailure;
   @override
-  Future<ExpenseEntry> detail(String token, String vehicle, String id) async =>
-      rows.singleWhere((e) => e.vehicle == vehicle && e.id == id);
+  Future<ExpenseEntry> detail(String token, String vehicle, String id) async {
+    await pending?.future;
+    if (detailFailure != null) throw AccountFailure(detailFailure!);
+    final row = rows.singleWhere((e) => e.vehicle == vehicle && e.id == id);
+    return ExpenseEntry(id, vehicle, {
+      'draftId': 'draft-$id',
+      ...row.input,
+    }, version: row.version ?? 1);
+  }
+
   @override
   Future<ExpenseResult> preview(
     String token,
@@ -91,7 +100,7 @@ class ExpenseFake implements ExpenseApi {
         .where((e) => e.input['draftId'] == input['draftId'])
         .firstOrNull;
     if (row == null) {
-      row = ExpenseEntry('id-${rows.length}', vehicle, input);
+      row = ExpenseEntry('id-${rows.length}', vehicle, input, version: 1);
       rows.insert(0, row);
     }
     if (lose) {

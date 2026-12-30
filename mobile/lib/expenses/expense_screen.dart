@@ -54,7 +54,18 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) {
-      if (c.ended) return const SizedBox.shrink();
+      if (c.ended) {
+        if (c.error == null) return const SizedBox.shrink();
+        return Column(
+          children: [
+            Semantics(liveRegion: true, child: Text(c.error!)),
+            TextButton(
+              onPressed: widget.onBack,
+              child: const Text('Garaja dön'),
+            ),
+          ],
+        );
+      }
       final list = c.list;
       final detail = c.detail;
       return Column(
