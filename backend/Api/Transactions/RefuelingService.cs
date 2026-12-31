@@ -1,3 +1,4 @@
+using System.Data;
 using AutoCompass.Garage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -28,21 +29,23 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
     private IQueryable<Payment> Owned(Guid owner) => history.Owned(owner)
         .Include(x => x.Refueling).Where(x => x.Refueling != null);
 
-    private static RefuelingView View(Payment payment)
+    internal static RefuelingView View(Payment payment)
     {
         var fuel = payment.Refueling!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
             fuel.FuelType, (long)(fuel.Liters * 1000), (long)(payment.Amount * 100), fuel.Station,
-            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank));
+            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank), payment.Version);
     }
 
     public async Task<RefuelingList?> ListAsync(Guid owner, Guid vehicle, CancellationToken ct)
     {
         var purchase = await garage.ReadAsync(owner, vehicle, ct);
         if (purchase is null) return null;
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var rows = await Owned(owner).Where(x => x.VehicleId == vehicle)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Sequence).ToListAsync(ct);
         var current = await history.Current(owner, vehicle, purchase.Odometer, ct);
+        await snapshot.CommitAsync(ct);
         return new(RefuelingRules.Today(clock), purchase.PurchasedOn, current, rows.Select(View).ToList());
     }
 
@@ -83,16 +86,14 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
                 ? new(Saved: previous) : new("draft_conflict");
         }
 
-        var rows = Owned(owner).Where(x => x.VehicleId == vehicle);
+        if (await history.Consumed(owner, input.DraftId, ct)) return new("draft_conflict");
         if (!await history.Fits(owner, vehicle, input.Date, input.Odometer, purchase.Odometer, ct))
             return new("invalid_odometer");
         var key = RefuelingRules.StationKey(input.Station);
         var liters = input.Milliliters / 1000m;
         var amount = input.AmountCents / 100m;
-        var match = await rows.Where(x => x.Date == input.Date && x.Amount == amount &&
-            x.Refueling!.Liters == liters && x.Refueling.StationKey == key)
-            .OrderByDescending(x => x.Sequence).FirstOrDefaultAsync(ct);
-        var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id });
+        var match = await history.Duplicate(owner, vehicle, input, null, ct);
+        var binding = match is null ? null : JsonSerializer.Serialize(new { owner, vehicle, input, previous = match.Id, match.Version });
         RefuelingPreview Preview() => new(RefuelingRules.CalculatedCents(input), match is null ? null : View(match),
             binding is null ? null : confirmations.Protect(binding));
         if (confirmation is null) return new(Preview: Preview());

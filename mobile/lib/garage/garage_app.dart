@@ -10,6 +10,7 @@ import '../refueling/refueling_api.dart';
 import '../refueling/refueling_screen.dart';
 import '../history/history_api.dart';
 import '../history/history_screen.dart';
+import '../transactions/payment_change_api.dart';
 import 'garage_api.dart';
 import 'garage_controller.dart';
 import 'vehicle_form.dart';
@@ -24,11 +25,13 @@ class GarageHost extends StatefulWidget {
     this.refuelingApi,
     this.expenseApi,
     this.historyApi,
+    this.changeApi,
   });
   final AccountController account;
   final GarageApi? api;
   final ExpenseApi? expenseApi;
   final HistoryApi? historyApi;
+  final PaymentChangeApi? changeApi;
   final RefuelingApi? refuelingApi;
   final VehicleSelectionStore? selection;
 
@@ -37,6 +40,12 @@ class GarageHost extends StatefulWidget {
 }
 
 class _GarageHostState extends State<GarageHost> {
+  late final changes =
+      widget.changeApi ??
+      PaymentChangeApi(
+        widget.account.api.baseUri,
+        client: AccountApi.clientFor(widget.account.api),
+      );
   late final GarageController garage = GarageController(
     widget.account,
     widget.api ??
@@ -80,6 +89,7 @@ class _GarageHostState extends State<GarageHost> {
           key: ValueKey(garage.selectedId),
           account: widget.account,
           api: widget.historyApi,
+          changes: changes,
           vehicle: selected['id'] as String,
           name: "${selected['brand']} ${selected['model']}",
           onBack: () => setState(() => history = false),
@@ -90,6 +100,7 @@ class _GarageHostState extends State<GarageHost> {
           key: ValueKey(garage.selectedId),
           account: widget.account,
           api: widget.expenseApi,
+          changes: changes,
           vehicle: selected['id'] as String,
           name: "${selected['brand']} ${selected['model']}",
           onBack: () => setState(() => expenses = false),
@@ -105,6 +116,7 @@ class _GarageHostState extends State<GarageHost> {
           key: ValueKey(garage.selectedId),
           account: widget.account,
           api: widget.refuelingApi,
+          changes: changes,
           vehicle: selected['id'] as String,
           name: "${selected['brand']} ${selected['model']}",
           startDraft: startFuel,

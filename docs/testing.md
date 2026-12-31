@@ -88,6 +88,14 @@ Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --f
 
 `mobile` dizininde `flutter test test/expense_api_test.dart test/expense_controller_test.dart test/expense_flow_test.dart test/expense_form_test.dart test/expense_accessibility_test.dart` ile ağ, oturum sonu, form ve erişilebilirliği doğrula. Bağımsız QA sırasında iki boyutta hata ve yeniden deneme dahil tüm durumların görüntülerini depo dışında tut.
 
+## Ödeme düzenleme ve silme
+
+Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter FullyQualifiedName~PaymentChange` ile alan sınırlarını, geçişi, işlem bütünlüğünü, eşzamanlılık ve tekrar denetimlerini, iki HTTPS oturumunu ve yabancı hesabı sına. PostgreSQL testleri Linux Docker kullanır.
+
+`mobile` dizininde `flutter test test/payment_change_api_test.dart test/payment_change_controller_test.dart test/payment_change_flow_test.dart test/payment_change_accessibility_test.dart` komutunu çalıştır. Mobil testler kontrollü yanıtlarla çalışır. Üç girişte de bekleyen yenilemenin eski satırları göstermediğini, başarısız yenilemede yalnız okumanın tekrarlandığını ve dönem ile kategorinin korunduğunu denetle.
+
+360×800 ve 900×1100 boyutlarında klavyeyle alan hatasını düzelt, çakışan tutarları karşılaştır, yeniden onayla, silmeden vazgeç ve güncel sürümü sil. Bağımsız QA, her kabul kriteri için geçici kopyadaki kasıtlı bozulmayı yakalayan testi ve arayüz durumlarının görüntülerini kaydeder.
+
 ## Determinism
 
 Kararsız testi atlama veya başarıya kadar tekrarlama. R-03 düzeltmesini art arda beş yeşil koşuyla kanıtla. Altyapı arızasında yalnız etkilenen işleri yeniden çalıştır ve nedeni yaz. Yukarıdaki sabit test ortamında süre beklemek yerine durumu doğrula.

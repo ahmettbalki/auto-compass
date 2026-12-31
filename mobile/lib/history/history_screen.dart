@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
 import '../expenses/expense_models.dart';
-import '../expenses/expense_screen.dart';
-import '../refueling/refueling_screen.dart';
+import '../transactions/payment_change_api.dart';
+import '../transactions/payment_change_screen.dart';
 import 'history_api.dart';
 import 'history_controller.dart';
 import 'history_filters.dart';
@@ -19,12 +19,14 @@ class HistoryScreen extends StatefulWidget {
     required this.name,
     required this.account,
     required this.onBack,
+    required this.changes,
     this.api,
   });
   final String vehicle, name;
   final AccountController account;
   final VoidCallback onBack;
   final HistoryApi? api;
+  final PaymentChangeApi changes;
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
@@ -58,6 +60,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
     builder: (context, _) {
       final row = c.opened;
       final result = c.result;
+      if (c.payment case final payment?) {
+        return PaymentDetail(
+          key: ValueKey(payment.id),
+          account: widget.account,
+          api: widget.changes,
+          payment: payment,
+          name: widget.name,
+          purchase: c.purchase!,
+          onChanged: c.afterChange,
+          onBack: c.close,
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -68,6 +82,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
+          if (c.notice case final notice?)
+            Semantics(liveRegion: true, child: Text(notice)),
           if (!c.ended && row == null && c.today != null)
             HistoryFilters(
               initial: c.filter,
@@ -98,10 +114,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
             ],
             if (row != null) ...[
-              if (c.detail != null)
-                row.category == 'fuel'
-                    ? FuelSummary(c.detail!)
-                    : ExpenseSummary(c.detail!),
               OutlinedButton(
                 onPressed: c.close,
                 child: const Text('Listeye dön'),

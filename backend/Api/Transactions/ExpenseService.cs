@@ -1,3 +1,4 @@
+using System.Data;
 using AutoCompass.Garage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -25,20 +26,22 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
     private IQueryable<Payment> Owned(Guid owner) => history.Owned(owner)
         .Include(x => x.Expense).Where(x => x.Expense != null);
 
-    private static ExpenseView View(Payment payment)
+    internal static ExpenseView View(Payment payment)
     {
         var expense = payment.Expense!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
-            expense.Category, (long)(payment.Amount * 100), expense.Business, payment.Odometer, expense.Description));
+            expense.Category, (long)(payment.Amount * 100), expense.Business, payment.Odometer, expense.Description), payment.Version);
     }
 
     public async Task<ExpenseList?> ListAsync(Guid owner, Guid vehicle, CancellationToken ct)
     {
         var purchase = await garage.ReadAsync(owner, vehicle, ct);
         if (purchase is null) return null;
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var rows = await Owned(owner).Where(x => x.VehicleId == vehicle)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Sequence).ToListAsync(ct);
         var current = await history.Current(owner, vehicle, purchase.Odometer, ct);
+        await snapshot.CommitAsync(ct);
         return new(RefuelingRules.Today(clock), purchase.PurchasedOn, current, rows.Select(View).ToList());
     }
 
@@ -79,15 +82,13 @@ public sealed class ExpenseService(TransactionsDbContext db, IVehiclePurchaseRea
                 ? new(Saved: previous) : new("draft_conflict");
         }
 
-        var rows = Owned(owner).Where(x => x.VehicleId == vehicle);
+        if (await history.Consumed(owner, input.DraftId, ct)) return new("draft_conflict");
         if (!await history.Fits(owner, vehicle, input.Date, input.Odometer, purchase.Odometer, ct))
             return new("invalid_odometer");
         var amount = input.AmountCents / 100m;
-        var match = await rows.Where(x => x.Date == input.Date && x.Amount == amount &&
-            x.Expense!.Category == input.Category)
-            .OrderByDescending(x => x.Sequence).FirstOrDefaultAsync(ct);
+        var match = await history.Duplicate(owner, vehicle, input, null, ct);
         var binding = match is null ? null : Convert.ToHexString(SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(new { owner, vehicle, input, previous = match.Id })));
+            JsonSerializer.SerializeToUtf8Bytes(new { owner, vehicle, input, previous = match.Id, match.Version })));
         ExpensePreview Preview() => new(match is null ? null : View(match),
             binding is null ? null : confirmations.Protect(binding));
         if (confirmation is null) return new(Preview: Preview());

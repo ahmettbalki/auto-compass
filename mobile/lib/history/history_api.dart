@@ -5,6 +5,7 @@ import 'dart:io';
 import '../account/account_api.dart';
 import '../expenses/expense_api.dart';
 import '../refueling/refueling_api.dart';
+import '../transactions/payment_change_models.dart';
 import 'history_models.dart';
 
 class HistoryApi {
@@ -55,7 +56,7 @@ class HistoryApi {
     return HistoryResult.parse(jsonDecode(payload), vehicle, filter);
   }
 
-  Future<Map<String, dynamic>> detail(
+  Future<PaymentSnapshot> detail(
     String token,
     String vehicle,
     PaymentRow row,
@@ -65,18 +66,28 @@ class HistoryApi {
         base,
         client: _client,
       ).detail(token, vehicle, row.id);
-      if (entry.vehicle == vehicle && entry.id == row.id) return entry.input;
+      return PaymentSnapshot(
+        entry.id,
+        vehicle,
+        entry.version!,
+        true,
+        entry.input,
+      );
     } else {
       final entry = await ExpenseApi(
         base,
         client: _client,
       ).detail(token, vehicle, row.id);
-      if (entry.vehicle == vehicle &&
-          entry.id == row.id &&
-          entry.input['category'] == row.category) {
-        return entry.input;
+      if (entry.input['category'] == row.category) {
+        return PaymentSnapshot(
+          entry.id,
+          vehicle,
+          entry.version!,
+          false,
+          entry.input,
+        );
       }
     }
-    throw const AccountFailure('not_found');
+    throw const AccountFailure('payment_changed');
   }
 }

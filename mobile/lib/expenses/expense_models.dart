@@ -14,7 +14,8 @@ const categories = {
 };
 
 class ExpenseEntry {
-  ExpenseEntry(this.id, this.vehicle, this.input);
+  ExpenseEntry(this.id, this.vehicle, this.input, {this.version});
+  final int? version;
   final String id, vehicle;
   final ExpenseJson input;
   factory ExpenseEntry.fromJson(ExpenseJson data) {
@@ -25,7 +26,12 @@ class ExpenseEntry {
         input['draftId'] is! String) {
       throw const FormatException();
     }
-    return ExpenseEntry(data['id'], data['vehicleId'], Map.unmodifiable(input));
+    return ExpenseEntry(
+      data['id'],
+      data['vehicleId'],
+      Map.unmodifiable(input),
+      version: data['version'] as int?,
+    );
   }
 }
 
@@ -43,7 +49,13 @@ class ExpenseList {
 }
 
 class ExpenseResult {
-  ExpenseResult({this.saved, this.previous, this.confirmationToken});
+  ExpenseResult({
+    this.saved,
+    this.previous,
+    this.confirmationToken,
+    this.matchRemoved = false,
+  });
+  final bool matchRemoved;
   final String? confirmationToken;
   final ExpenseEntry? saved, previous;
   factory ExpenseResult.fromJson(ExpenseJson data) {
@@ -51,6 +63,12 @@ class ExpenseResult {
     if (preview == null && data['saved'] == null) throw const FormatException();
     final previous = preview?['previous'];
     return ExpenseResult(
+      matchRemoved:
+          data['code'] == 'duplicate_changed' &&
+          preview != null &&
+          preview.containsKey('previous') &&
+          previous == null &&
+          preview['confirmationToken'] == null,
       confirmationToken: preview?['confirmationToken'] as String?,
       saved: data['saved'] == null
           ? null

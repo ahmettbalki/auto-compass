@@ -1,11 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../transactions/payment_change_models.dart';
 import 'refueling_controller.dart';
 import 'refueling_models.dart';
 
 class RefuelingForm extends StatefulWidget {
-  const RefuelingForm(this.controller, {super.key});
-  final RefuelingController controller;
+  RefuelingForm(RefuelingController c, {super.key})
+    : controller = PaymentFormData(
+        input: c.input,
+        purchase: c.list!.purchase,
+        busy: c.busy,
+        error: c.error,
+        dateError: c.dateError,
+        check: c.check,
+        edit: c.edit,
+        cancel: c.cancel,
+      );
+  const RefuelingForm.change(this.controller, {super.key});
+  final PaymentFormData controller;
   @override
   State<RefuelingForm> createState() => _RefuelingFormState();
 }
@@ -35,10 +47,10 @@ class _RefuelingFormState extends State<RefuelingForm> {
   String? validate(String key, String s) {
     if (key == 'date') {
       final d = isoDay(s);
-      final list = widget.controller.list!;
+      final purchase = widget.controller.purchase;
       // The server checks today's upper bound when the form crosses midnight.
-      if (d == null || d.compareTo(list.purchase) < 0) {
-        return '${displayDay(list.purchase)} veya sonrası için geçerli bir tarih girin.';
+      if (d == null || d.compareTo(purchase) < 0) {
+        return '${displayDay(purchase)} veya sonrası için geçerli bir tarih girin.';
       }
     } else if (key == 'fuelType' || key == 'station') {
       final max = key == 'fuelType' ? 40 : 120;
@@ -140,6 +152,33 @@ class _RefuelingFormState extends State<RefuelingForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class FuelSummary extends StatelessWidget {
+  const FuelSummary(this.input, {super.key});
+  final FuelJson input;
+  @override
+  Widget build(BuildContext context) {
+    final tank = switch (input['tank']) {
+      'full' => 'Tam',
+      'partial' => 'Kısmi',
+      _ => 'Bilinmiyor',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tarih • ${displayDay(input['date'])}'),
+        Text('Yakıt • ${input['fuelType']}'),
+        Text('Litre • ${decimalText(input['milliliters'], 3)} L'),
+        Text('Ödenen • ${money(input['amountCents'])}'),
+        Text('İstasyon • ${input['station'] ?? 'Girilmedi'}'),
+        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
+        if (input['unitPriceTenThousandths'] case final price?)
+          Text('Birim fiyat • ${decimalText(price, 4)} TL/L'),
+        Text('Depo • $tank'),
+      ],
     );
   }
 }

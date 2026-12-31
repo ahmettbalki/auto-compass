@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_controller.dart';
+import '../transactions/payment_change_models.dart';
 import 'history_api.dart';
 import 'history_models.dart';
 
@@ -16,11 +18,13 @@ class HistoryController extends ChangeNotifier {
   HistoryResult? result;
   HistoryFilter filter = const HistoryFilter();
   String? today, purchase, _listError, _detailError;
+  String? notice;
   String? get error => opened == null ? _listError : _detailError;
   bool busy = false, ended = false;
   int _serial = 0;
   PaymentRow? opened;
-  Map<String, dynamic>? detail;
+  PaymentSnapshot? payment;
+  Map<String, dynamic>? get detail => payment?.input;
 
   void _changed() {
     if (ended || account.accountId == owner) return;
@@ -33,8 +37,9 @@ class HistoryController extends ChangeNotifier {
     _serial++;
     account.removeListener(_changed);
     result = null;
+    notice = null;
     opened = null;
-    detail = null;
+    payment = null;
     today = purchase = _listError = _detailError = null;
     filter = const HistoryFilter();
     busy = false;
@@ -46,8 +51,23 @@ class HistoryController extends ChangeNotifier {
     super.dispose();
   }
 
+  Future<void> afterChange(ChangeOutcome outcome) async {
+    if (ended) return;
+    if (outcome == ChangeOutcome.denied) {
+      _clear();
+      _listError = outcome.message;
+      notifyListeners();
+      return;
+    }
+    result = null;
+    _listError = null;
+    notice = outcome.message;
+    await load();
+  }
+
   Future<void> load([HistoryFilter? next]) async {
     if (ended) return;
+    if (result != null || next != null) notice = null;
     if (next != null) {
       if (!mapEquals(filter.query, next.query)) {
         result = null;
@@ -56,7 +76,7 @@ class HistoryController extends ChangeNotifier {
       filter = next;
     }
     opened = null;
-    detail = null;
+    payment = null;
     final request = filter;
     await _run(() async {
       final data = await account.authorized(
@@ -76,15 +96,20 @@ class HistoryController extends ChangeNotifier {
   Future<void> open(PaymentRow row) async {
     if (ended || busy || result?.rows.contains(row) != true) return;
     opened = row;
+    notice = null;
     await _run(() async {
-      final input = await account.authorized(
+      final snapshot = await account.authorized(
         (token) => api.detail(token, vehicle, row),
       );
       return () {
-        if (input['date'] != row.date || input['amountCents'] != row.cents) {
-          throw const FormatException();
+        if (snapshot.vehicle != vehicle || snapshot.id != row.id) {
+          throw const AccountFailure('not_found');
         }
-        detail = input;
+        final input = snapshot.input;
+        if (input['date'] != row.date || input['amountCents'] != row.cents) {
+          throw const AccountFailure('payment_changed');
+        }
+        payment = snapshot;
       };
     });
   }
@@ -94,7 +119,7 @@ class HistoryController extends ChangeNotifier {
     _serial++;
     busy = false;
     opened = null;
-    detail = null;
+    payment = null;
     _detailError = null;
     notifyListeners();
   }
@@ -118,13 +143,23 @@ class HistoryController extends ChangeNotifier {
         return;
       }
       if (serial != _serial) return;
+      if (opened != null && (code == 'deleted' || code == 'payment_changed')) {
+        await afterChange(
+          code == 'deleted'
+              ? ChangeOutcome.alreadyDeleted
+              : ChangeOutcome.updatedElsewhere,
+        );
+        return;
+      }
       final message = switch (code) {
         'invalid_filter' => 'Tarih ve kategori seçimini kontrol edin.',
         'rate_limit' => 'Biraz bekleyip yeniden deneyin.',
         _ => 'İşlemler alınamadı. Bağlantınızı kontrol edin.',
       };
       if (opened == null) {
-        _listError = message;
+        _listError = notice == null
+            ? message
+            : 'Geçmiş yenilenemedi. Bağlantınızı kontrol edip yeniden deneyin.';
       } else {
         _detailError = message;
       }

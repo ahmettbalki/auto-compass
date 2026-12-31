@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_api.dart';
+import '../transactions/payment_change_screen.dart';
 import 'refueling_api.dart';
 import 'refueling_controller.dart';
 import 'refueling_form.dart';
@@ -17,9 +19,11 @@ class RefuelingScreen extends StatefulWidget {
     required this.name,
     required this.onBack,
     this.api,
+    required this.changes,
     this.startDraft = false,
   });
   final AccountController account;
+  final PaymentChangeApi changes;
   final String vehicle, name;
   final VoidCallback onBack;
   final bool startDraft;
@@ -65,9 +69,33 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) {
-      if (c.ended) return const SizedBox.shrink();
+      if (c.ended) {
+        if (c.error == null) return const SizedBox.shrink();
+        return Column(
+          children: [
+            Semantics(liveRegion: true, child: Text(c.error!)),
+            TextButton(
+              onPressed: widget.onBack,
+              child: const Text('Garaja dön'),
+            ),
+          ],
+        );
+      }
       final list = c.list;
       final detail = c.detail;
+      if (c.payment case final payment?) {
+        return PaymentDetail(
+          key: ValueKey(payment.id),
+          account: widget.account,
+          api: widget.changes,
+          payment: payment,
+          name: widget.name,
+          purchase: list!.purchase,
+          notice: c.success,
+          onChanged: c.afterChange,
+          onBack: c.closeDetail,
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -79,10 +107,10 @@ class _RefuelingScreenState extends State<RefuelingScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          if (c.error case final error?)
-            Semantics(liveRegion: true, child: Text(error)),
           if (c.success case final success?)
             Semantics(liveRegion: true, child: Text(success)),
+          if (c.error case final error?)
+            Semantics(liveRegion: true, child: Text(error)),
           if (detail != null) ...[
             FuelSummary(detail.input),
             OutlinedButton(
@@ -191,33 +219,6 @@ class _Confirmation extends StatelessWidget {
             child: const Text('Vazgeç'),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class FuelSummary extends StatelessWidget {
-  const FuelSummary(this.input, {super.key});
-  final FuelJson input;
-  @override
-  Widget build(BuildContext context) {
-    final tank = switch (input['tank']) {
-      'full' => 'Tam',
-      'partial' => 'Kısmi',
-      _ => 'Bilinmiyor',
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Tarih • ${displayDay(input['date'])}'),
-        Text('Yakıt • ${input['fuelType']}'),
-        Text('Litre • ${decimalText(input['milliliters'], 3)} L'),
-        Text('Ödenen • ${money(input['amountCents'])}'),
-        Text('İstasyon • ${input['station'] ?? 'Girilmedi'}'),
-        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
-        if (input['unitPriceTenThousandths'] case final price?)
-          Text('Birim fiyat • ${decimalText(price, 4)} TL/L'),
-        Text('Depo • $tank'),
       ],
     );
   }

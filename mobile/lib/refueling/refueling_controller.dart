@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../account/account_api.dart';
 import '../account/account_controller.dart';
+import '../transactions/payment_change_controller.dart';
+import '../transactions/payment_change_models.dart';
 import 'refueling_api.dart';
 import 'refueling_models.dart';
 
@@ -16,6 +18,7 @@ class RefuelingController extends ChangeNotifier {
   bool ended = false, busy = false, uncertain = false;
   FuelList? list;
   FuelEntry? detail;
+  PaymentSnapshot? payment;
   String? error, draftId, success;
   String? dateError;
   FuelJson? input;
@@ -29,6 +32,7 @@ class RefuelingController extends ChangeNotifier {
 
   void _clear() {
     ended = true;
+    busy = false;
     list = null;
     detail = null;
     _reset();
@@ -42,6 +46,7 @@ class RefuelingController extends ChangeNotifier {
   }
 
   void _reset() {
+    payment = null;
     dateError = null;
     error = null;
     success = null;
@@ -59,13 +64,29 @@ class RefuelingController extends ChangeNotifier {
     busy = true;
     dateError = null;
     error = null;
-    success = null;
+    if (list != null) success = null;
     notifyListeners();
     try {
       await action();
     } catch (e) {
       if (ended) return;
       final code = e is AccountFailure ? e.code : 'network';
+      if (const {
+        'session_invalid',
+        'session_inactive',
+        'not_found',
+        'forbidden',
+      }.contains(code)) {
+        _clear();
+        error = 'Bu aracın kayıtlarına erişilemiyor.';
+        notifyListeners();
+        return;
+      }
+      if (list == null && success != null) {
+        error =
+            'Liste yenilenemedi. Bağlantınızı kontrol edip yeniden deneyin.';
+        return;
+      }
       if (!saving &&
           draftId != null &&
           preview == null &&
@@ -88,7 +109,6 @@ class RefuelingController extends ChangeNotifier {
         'invalid_date' => 'Tarihi kontrol edin.',
         'draft_conflict' =>
           'Bu taslak farklı bilgilerle kaydedilmiş. Listeyi yenileyin.',
-        'not_found' => 'Araç veya dolum bulunamadı.',
         'rate_limit' => 'Çok sık denediniz. Biraz bekleyip yeniden deneyin.',
         _ =>
           uncertain
@@ -103,19 +123,70 @@ class RefuelingController extends ChangeNotifier {
     }
   }
 
-  Future<void> load() async {
-    if (draftId != null) return;
-    await _run(() async {
-      final data = await account.authorized((t) => api.list(t, vehicle));
-      if (!ended) list = data;
-    });
+  Future<void> afterChange(ChangeOutcome outcome) async {
+    if (ended) return;
+    if (outcome == ChangeOutcome.denied) {
+      _clear();
+      error = outcome.message;
+      notifyListeners();
+      return;
+    }
+    _invalidate(outcome);
+    await load();
   }
 
+  void _invalidate(ChangeOutcome outcome) {
+    _detailRequest++;
+    detail = null;
+    payment = null;
+    list = null;
+    success = outcome.message;
+  }
+
+  Future<void> load() async {
+    if (draftId != null) return;
+    await _run(_readList);
+  }
+
+  Future<void> _readList() async {
+    final data = await account.authorized((t) => api.list(t, vehicle));
+    if (data.rows.any((row) => row.vehicle != vehicle)) {
+      throw const AccountFailure('not_found');
+    }
+    if (!ended) list = data;
+  }
+
+  int _detailRequest = 0;
   Future<void> open(String id) => _run(() async {
-    final row = await account.authorized((t) => api.detail(t, vehicle, id));
-    if (!ended && row.vehicle == vehicle && row.id == id) detail = row;
+    final request = ++_detailRequest;
+    late final FuelEntry row;
+    try {
+      row = await account.authorized((t) => api.detail(t, vehicle, id));
+    } on AccountFailure catch (failure) {
+      if (failure.code != 'deleted') rethrow;
+      if (ended || request != _detailRequest) return;
+      if (draftId != null) {
+        preview = null;
+        error = 'Benzer ödeme silinmiş. Bilgileri yeniden kontrol edin.';
+        return;
+      }
+      _invalidate(ChangeOutcome.alreadyDeleted);
+      notifyListeners();
+      await _readList();
+      return;
+    }
+    if (row.vehicle != vehicle || row.id != id) {
+      throw const AccountFailure('not_found');
+    }
+    if (ended || request != _detailRequest) return;
+    if (draftId == null) {
+      payment = PaymentSnapshot(id, vehicle, row.version!, true, row.input);
+    }
+    detail = row;
   });
   void closeDetail() {
+    _detailRequest++;
+    payment = null;
     detail = null;
     error = null;
     notifyListeners();
@@ -174,10 +245,15 @@ class RefuelingController extends ChangeNotifier {
         ),
       );
       if (ended) return;
-      if (result.saved == null && result.previous == null) {
+      if (result.saved == null &&
+          result.previous == null &&
+          (!result.matchRemoved || checked.previous == null)) {
         throw const FormatException();
       }
       _accept(result, data);
+      if (result.matchRemoved) {
+        error = 'Benzer ödeme artık eşleşmiyor. Bilgileri kontrol edip yeniden onaylayın.';
+      }
     }, saving: true);
   }
 

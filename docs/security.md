@@ -16,6 +16,14 @@ ASP.NET Core Identity ile e-posta, parola ve parola sıfırlama kullan. Kısa ö
 
 Varsayılan ret uygula. Açıkça herkese açık kimlik uçları dışında oturum gerekir. Her korumalı istekte hesabı doğrulanmış kimlikten al, araç ve alt kaynakların sahipliğini sunucuda denetle. İstemciden gelen hesap kimliğine güvenme. Hesaplar arası erişimi negatif testlerle sına.
 
+## Ödeme değişikliklerinde erişim ve saklama
+
+Oturumdaki hesap, araç ve ödeme birlikte doğrulanır. Yabancı araçla yanlış ödeme eşleşmesi aynı ayrıntısız 404 yanıtını verir. Güncel ödeme değerleri yalnızca sahibine sürüm çakışmasında gösterilir. Silinme bilgisi yalnızca doğru hesap, araç ve ödeme için saklanan silme kaydıyla doğrulanır. Yanıtlar `Cache-Control: no-store` taşır.
+
+`PaymentChanges` hesap, istek, araç ve ödeme kimliklerini, silme işaretini ve isteğin SHA-256 özetini saklar. Eski form, tutar, işletme, istasyon veya açıklama bu tabloya yazılmaz. Kullanılmış taslağın kimliği tekrar oluşturmayı engeller. Benzer ödeme onayı Data Protection ile korunur ve hesap, araç, düzenleme girdisi, güncel ve eşleşen kayıtların kimlikleri, değerleri ve sürümlerine bağlıdır.
+
+Çıkış, hesap değişimi veya erişim reddi açık formu, karşılaştırmayı ve bekleyen isteği temizler. Gecikmiş yanıt yeni oturumda gösterilmez. İstek gövdesini, oturum ve onay belirteçlerini günlüklerde veya kalıcı mobil depoda tutma.
+
 ## Dependencies
 
 Yeni bağımlılığın gerekçesini, lisansını, bakımını ve bilinen açıklarını incele. Sürümleri sabitle, kilit dosyalarını Git'e ekle. Kimlik, ödeme veya kişisel veri işleyen kütüphaneler için eklemeden önce insan onayı al. OCR, Türkçe konuşma ve bildirim sağlayıcılarını prototipte doğruluk, gizlilik ve maliyet üzerinden değerlendir.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,8 +13,15 @@ class RefuelingApi {
 
   Future<FuelList> list(String token, String vehicle) async =>
       FuelList.fromJson(await _send(token, vehicle));
-  Future<FuelEntry> detail(String token, String vehicle, String id) async =>
-      FuelEntry.fromJson(await _send(token, vehicle, path: id));
+  Future<FuelEntry> detail(String token, String vehicle, String id) async {
+    final entry = FuelEntry.fromJson(await _send(token, vehicle, path: id));
+    if (entry.vehicle != vehicle || entry.id != id) {
+      throw const AccountFailure('not_found');
+    }
+    if ((entry.version ?? 0) < 1) throw const FormatException();
+    return entry;
+  }
+
   Future<FuelResult> preview(
     String token,
     String vehicle,
@@ -68,15 +76,25 @@ class RefuelingApi {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (body != null) request.add(utf8.encode(jsonEncode(body)));
     final response = await request.close().timeout(timeout);
-    final text = await response.transform(utf8.decoder).join().timeout(timeout);
-    if (response.statusCode == 401) {
-      throw const AccountFailure('session_invalid');
+    if (response.statusCode == 401 ||
+        response.statusCode == 403 ||
+        response.statusCode == 404) {
+      unawaited(
+        response.drain<void>().timeout(timeout).catchError((Object _) {}),
+      );
+      throw AccountFailure(
+        response.statusCode == 401 ? 'session_invalid' : 'not_found',
+      );
     }
+    final text = await response.transform(utf8.decoder).join().timeout(timeout);
     if (response.statusCode >= 500) throw const AccountFailure('network');
     final data = jsonDecode(text) as FuelJson;
-    if (response.statusCode == 409 &&
-        data['code'] == 'duplicate_changed' &&
-        data['preview'] != null) {
+    if (data['code'] == 'duplicate_changed') {
+      if (response.statusCode != 409 ||
+          data['saved'] != null ||
+          data['preview'] is! FuelJson) {
+        throw const FormatException();
+      }
       return data;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {

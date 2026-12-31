@@ -1,12 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../transactions/payment_change_models.dart';
 import 'expense_controller.dart';
 import 'expense_models.dart';
 
 class ExpenseForm extends StatefulWidget {
-  const ExpenseForm(this.controller, this.onFuel, {super.key});
-  final VoidCallback onFuel;
-  final ExpenseController controller;
+  ExpenseForm(ExpenseController c, this.onFuel, {super.key})
+    : controller = PaymentFormData(
+        input: c.input,
+        purchase: c.list!.purchase,
+        busy: c.busy,
+        error: c.error,
+        dateError: c.dateError,
+        check: c.check,
+        edit: c.edit,
+        cancel: c.cancel,
+      );
+  const ExpenseForm.change(this.controller, {super.key}) : onFuel = null;
+  final VoidCallback? onFuel;
+  final PaymentFormData controller;
   @override
   State<ExpenseForm> createState() => _ExpenseFormState();
 }
@@ -28,10 +40,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
   String? validate(String key, String s) {
     if (key == 'date') {
       final d = isoDay(s);
-      final list = widget.controller.list!;
+      final purchase = widget.controller.purchase;
       // The server checks today's upper bound when the form crosses midnight.
-      if (d == null || d.compareTo(list.purchase) < 0) {
-        return '${displayDay(list.purchase)} veya sonrası için geçerli bir tarih girin.';
+      if (d == null || d.compareTo(purchase) < 0) {
+        return '${displayDay(purchase)} veya sonrası için geçerli bir tarih girin.';
       }
     } else if (key == 'business' || key == 'description') {
       final max = key == 'business' ? 120 : 500;
@@ -114,7 +126,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
               items: [
                 for (final e in categories.entries)
                   DropdownMenuItem(value: e.key, child: Text(e.value)),
-                const DropdownMenuItem(value: 'fuel', child: Text('Yakıt')),
+                if (widget.onFuel != null)
+                  const DropdownMenuItem(value: 'fuel', child: Text('Yakıt')),
               ],
               validator: (v) =>
                   categories.containsKey(v) ? null : 'Kategori seçin.',
@@ -123,7 +136,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ? null
                   : (v) {
                       if (v == 'fuel') {
-                        widget.onFuel();
+                        widget.onFuel!();
                         return;
                       }
                       category = v;
@@ -149,6 +162,25 @@ class _ExpenseFormState extends State<ExpenseForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class ExpenseSummary extends StatelessWidget {
+  const ExpenseSummary(this.input, {super.key});
+  final ExpenseJson input;
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tarih • ${displayDay(input['date'])}'),
+        Text('Kategori • ${categories[input['category']]}'),
+        Text('Ödenen • ${money(input['amountCents'])}'),
+        Text('İşletme • ${input['business'] ?? 'Girilmedi'}'),
+        Text('Kilometre • ${input['odometer'] ?? 'Girilmedi'}'),
+        Text('Açıklama • ${input['description'] ?? 'Girilmedi'}'),
+      ],
     );
   }
 }

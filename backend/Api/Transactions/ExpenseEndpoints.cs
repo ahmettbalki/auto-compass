@@ -11,8 +11,9 @@ internal static class ExpenseEndpoints
         group.MapGet("", async (Guid vehicle, ClaimsPrincipal user, ExpenseService service, CancellationToken ct) =>
             await service.ListAsync(Owner(user), vehicle, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         group.MapGet("/{id:guid}", async (Guid vehicle, Guid id, ClaimsPrincipal user,
-            ExpenseService service, CancellationToken ct) =>
-            await service.FindAsync(Owner(user), vehicle, id, ct) is { } row ? Results.Ok(row) : Results.NotFound());
+            ExpenseService service, PaymentChangeService changes, CancellationToken ct) =>
+            await service.FindAsync(Owner(user), vehicle, id, ct) is { } row ? Results.Ok(row) :
+                await PaymentChangeEndpoints.Missing(changes, Owner(user), vehicle, id, ct));
         group.MapPost("/preview", async (Guid vehicle, ExpenseInput input, ClaimsPrincipal user,
             ExpenseService service, CancellationToken ct) =>
             Response(await service.PreviewAsync(Owner(user), vehicle, input, ct)));

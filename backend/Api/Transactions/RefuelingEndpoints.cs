@@ -11,8 +11,9 @@ internal static class RefuelingEndpoints
         group.MapGet("", async (Guid vehicle, ClaimsPrincipal user, RefuelingService service, CancellationToken ct) =>
             await service.ListAsync(Owner(user), vehicle, ct) is { } list ? Results.Ok(list) : Results.NotFound());
         group.MapGet("/{id:guid}", async (Guid vehicle, Guid id, ClaimsPrincipal user,
-            RefuelingService service, CancellationToken ct) =>
-            await service.FindAsync(Owner(user), vehicle, id, ct) is { } row ? Results.Ok(row) : Results.NotFound());
+            RefuelingService service, PaymentChangeService changes, CancellationToken ct) =>
+            await service.FindAsync(Owner(user), vehicle, id, ct) is { } row ? Results.Ok(row) :
+                await PaymentChangeEndpoints.Missing(changes, Owner(user), vehicle, id, ct));
         group.MapPost("/preview", async (Guid vehicle, RefuelingInput input, ClaimsPrincipal user,
             RefuelingService service, CancellationToken ct) =>
             Response(await service.PreviewAsync(Owner(user), vehicle, input, ct)));
