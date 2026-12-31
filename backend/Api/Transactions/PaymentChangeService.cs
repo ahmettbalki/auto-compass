@@ -138,6 +138,7 @@ public sealed class PaymentChangeService(TransactionsDbContext db, IVehiclePurch
             detail.Station = fuel.Station;
             detail.StationKey = RefuelingRules.StationKey(fuel.Station);
             detail.Tank = fuel.Tank!;
+            if (fuel.MissingBefore is bool missing) detail.MissingBefore = missing;
         }
         return new();
     }

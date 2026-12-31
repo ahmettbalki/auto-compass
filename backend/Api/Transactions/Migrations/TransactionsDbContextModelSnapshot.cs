@@ -130,6 +130,11 @@ namespace Api.Transactions.Migrations
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)");
 
+                    b.Property<bool>("MissingBefore")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Station")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
