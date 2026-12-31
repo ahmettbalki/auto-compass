@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using AutoCompass.Garage;
+using AutoCompass.Reports;
 using AutoCompass.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -82,6 +83,68 @@ public sealed class VehicleReportPersistenceTests(RefuelingFixture fixture)
         var history = await reader.ReadAsync(owner, vehicle, new(), default);
         Assert.Equal(new[] { last.Id, first.Id }, history!.Items.Select(x => x.Id));
         Assert.Empty(history.Fills);
+    }
+
+    [Fact]
+    public async Task PeriodTotalsMatchHistory()
+    {
+        var owner = Guid.NewGuid();
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var service = new GarageService(garage, clock);
+        var car = await service.CreateAsync(owner,
+            GarageExample.Request() with { PriceCents = 85000000, Odometer = 48000 }, default);
+        var vehicle = car.Vehicle!.Id;
+        var reader = new TransactionHistoryReader(db, service, clock);
+        db.AddRange(Fill(owner, vehicle, new(2026, 12, 2), 48000, 30),
+            Fill(owner, vehicle, new(2026, 12, 8), null, 10, "partial"),
+            Fill(owner, vehicle, new(2026, 12, 16), 48500, 25),
+            new Payment
+            {
+                Draft = new() { AccountId = owner, DraftId = Guid.NewGuid() },
+                VehicleId = vehicle, Date = new(2026, 12, 10), Amount = 2400m,
+                Expense = new() { Category = "maintenance" }
+            });
+        await db.SaveChangesAsync();
+        foreach (var selection in new HistorySelection[] { new(), new("lifetime"),
+                     new("range", From: "2020-06-15", To: "2026-12-23") })
+        {
+            var data = await reader.ReadReportAsync(owner, vehicle, selection, default);
+            var report = VehicleReport.Create(vehicle, selection, data!);
+            Assert.Equal("65000", report.PurchasedMilliliters);
+            Assert.Equal("325000", report.Categories["fuel"]);
+            Assert.Equal("240000", report.Categories["maintenance"]);
+            Assert.Equal("565000", report.RunningCents);
+            Assert.Equal(selection.Period == "lifetime" ? "85565000" : null, report.TotalCents);
+            var history = await reader.ReadAsync(owner, vehicle, selection, default);
+            Assert.Equal(HistoryReport.Create(vehicle, selection, history!).RunningCents, report.RunningCents);
+        }
+    }
+
+    [Fact]
+    public async Task CountByClosingDay()
+    {
+        var owner = Guid.NewGuid();
+        var vehicle = await fixture.Vehicle(owner);
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var reader = new TransactionHistoryReader(db, new GarageService(garage, clock), clock);
+        db.AddRange(Fill(owner, vehicle, new(2026, 11, 30), 48000, 30),
+            Fill(owner, vehicle, new(2026, 12, 1), null, 10, "partial"),
+            Fill(owner, vehicle, new(2026, 12, 4), 48500, 25));
+        await db.SaveChangesAsync();
+        async Task<VehicleReport> Read(string day)
+        {
+            var filter = new HistorySelection("range", From: day, To: day);
+            var data = await reader.ReadReportAsync(owner, vehicle, filter, default);
+            return VehicleReport.Create(vehicle, filter, data!);
+        }
+        Assert.Null((await Read("2026-12-03")).Consumption.Tenths);
+        var end = await Read("2026-12-04");
+        Assert.Equal("25000", end.PurchasedMilliliters);
+        Assert.Equal("125000", end.RunningCents);
+        Assert.Equal("35000", end.Consumption.Milliliters);
+        Assert.Equal("70", end.Consumption.Tenths);
     }
 
     [Fact]
