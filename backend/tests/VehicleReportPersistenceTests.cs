@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using AutoCompass.Garage;
 using AutoCompass.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +12,77 @@ using Xunit;
 public sealed class VehicleReportPersistenceTests(RefuelingFixture fixture)
 {
     private readonly GarageClock clock = new();
+
+    private static Payment Fill(Guid owner, Guid vehicle, DateOnly date, long? km, decimal liters, string tank = "full") =>
+        new()
+        {
+            Draft = new() { AccountId = owner, DraftId = Guid.NewGuid() },
+            VehicleId = vehicle, Date = date, Amount = liters * 50m, Odometer = km,
+            Refueling = new() { FuelType = "Benzin", Liters = liters, StationKey = "", Tank = tank }
+        };
+
+    private sealed class BetweenReads(Func<Task> action) : DbCommandInterceptor
+    {
+        private bool ran;
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (!ran)
+            {
+                ran = true;
+                await action();
+            }
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentDeleteSnapshot()
+    {
+        var owner = Guid.NewGuid();
+        var vehicle = await fixture.Vehicle(owner);
+        await using var source = fixture.Open();
+        var payment = Fill(owner, vehicle, new(2026, 12, 1), 48000, 30);
+        source.Add(payment);
+        await source.SaveChangesAsync();
+        var between = new BetweenReads(async () =>
+        {
+            source.Remove(payment);
+            await source.SaveChangesAsync();
+        });
+        await using var db = new TransactionsDbContext(new DbContextOptionsBuilder<TransactionsDbContext>()
+            .UseNpgsql(source.Database.GetConnectionString()).AddInterceptors(between).Options);
+        await using var garage = fixture.Garage();
+        var reader = new TransactionHistoryReader(db, new GarageService(garage, clock), clock);
+        var before = await reader.ReadReportAsync(owner, vehicle, new(), default);
+        Assert.Equal(payment.Id, Assert.Single(before!.Items).Id);
+        Assert.Equal(30000, Assert.Single(before.Fills).Milliliters);
+        var after = await reader.ReadReportAsync(owner, vehicle, new(), default);
+        Assert.Empty(after!.Items);
+        Assert.Empty(after.Fills);
+    }
+
+    [Fact]
+    public async Task SameDayOriginalSequence()
+    {
+        var owner = Guid.NewGuid();
+        var vehicle = await fixture.Vehicle(owner);
+        await using var db = fixture.Open();
+        await using var garage = fixture.Garage();
+        var reader = new TransactionHistoryReader(db, new GarageService(garage, clock), clock);
+        var date = new DateOnly(2026, 12, 1);
+        var first = Fill(owner, vehicle, date, 48000, 30);
+        var last = Fill(owner, vehicle, date, 48500, 35);
+        db.Add(first);
+        await db.SaveChangesAsync();
+        db.Add(last);
+        await db.SaveChangesAsync();
+        var result = await reader.ReadReportAsync(owner, vehicle, new(), default);
+        Assert.Equal(new[] { first.Id, last.Id }, result!.Fills.Select(x => x.Id));
+        var history = await reader.ReadAsync(owner, vehicle, new(), default);
+        Assert.Equal(new[] { last.Id, first.Id }, history!.Items.Select(x => x.Id));
+        Assert.Empty(history.Fills);
+    }
 
     [Fact]
     public async Task MissingBeforeFill()

@@ -25,12 +25,24 @@ public record HistorySelection(string Period = "month", string Category = "all",
     }
 }
 
-public record HistoryItem(Guid Id, DateOnly Date, string Category, long AmountCents);
+public record HistoryItem(Guid Id, DateOnly Date, string Category, long AmountCents)
+{
+    // Available only to report readers. History's wire format stays unchanged.
+    [System.Text.Json.Serialization.JsonIgnore] public long Milliliters { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public long? Odometer { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? Tank { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? FuelType { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool MissingBefore { get; init; }
+}
 public record HistorySnapshot(DateOnly PurchasedOn, DateOnly Today, decimal Price,
-    bool HasPayments, IReadOnlyList<HistoryItem> Items);
+    bool HasPayments, IReadOnlyList<HistoryItem> Items)
+{
+    public IReadOnlyList<HistoryItem> Fills { get; init; } = [];
+}
 
 public interface ITransactionHistoryReader
 {
+    Task<HistorySnapshot?> ReadReportAsync(Guid owner, Guid vehicle, HistorySelection selection, CancellationToken ct);
     Task<HistorySnapshot?> ReadAsync(Guid owner, Guid vehicle, HistorySelection selection, CancellationToken ct);
 }
 
