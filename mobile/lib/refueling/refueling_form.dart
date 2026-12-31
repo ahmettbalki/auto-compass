@@ -26,6 +26,7 @@ class _RefuelingFormState extends State<RefuelingForm> {
   final form = GlobalKey<FormState>();
   final values = <String, String>{};
   late String tank = widget.controller.input?['tank'] ?? 'unknown';
+  late bool missingBefore = widget.controller.input?['missingBefore'] == true;
   static const numbers = {
     'milliliters': 3,
     'amountCents': 2,
@@ -110,6 +111,7 @@ class _RefuelingFormState extends State<RefuelingForm> {
       'station': values['station']!.isEmpty ? null : values['station'],
       'odometer': int.tryParse(values['odometer']!),
       'tank': tank,
+      'missingBefore': missingBefore,
     });
   }
 
@@ -141,6 +143,15 @@ class _RefuelingFormState extends State<RefuelingForm> {
               DropdownMenuItem(value: 'partial', child: Text('Kısmi')),
             ],
             onChanged: c.busy ? null : (v) => tank = v!,
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Önceki kayıttan beri kaydetmediğim dolum var'),
+            value: missingBefore,
+            onChanged: c.busy
+                ? null
+                : (v) => setState(() => missingBefore = v!),
           ),
           FilledButton(
             onPressed: c.busy ? null : check,
@@ -178,6 +189,11 @@ class FuelSummary extends StatelessWidget {
         if (input['unitPriceTenThousandths'] case final price?)
           Text('Birim fiyat • ${decimalText(price, 4)} TL/L'),
         Text('Depo • $tank'),
+        Text(
+          input['missingBefore'] == true
+              ? 'Eksik dolum bildirildi'
+              : 'Eksik dolum bildirilmedi',
+        ),
       ],
     );
   }

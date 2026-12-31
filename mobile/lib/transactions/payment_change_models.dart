@@ -52,7 +52,9 @@ class PaymentSnapshot {
     if (fuel) {
       final liters = input['milliliters'];
       final price = input['unitPriceTenThousandths'];
-      if (input['fuelType'] is! String ||
+      if ((input.containsKey('missingBefore') &&
+              input['missingBefore'] is! bool) ||
+          input['fuelType'] is! String ||
           liters is! int ||
           liters <= 0 ||
           liters > 999999999999 ||
