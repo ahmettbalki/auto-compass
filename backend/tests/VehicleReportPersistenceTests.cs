@@ -148,6 +148,115 @@ public sealed class VehicleReportPersistenceTests(RefuelingFixture fixture)
     }
 
     [Fact]
+    public async Task MissingBeforeChangesConsumptionButNotPurchases()
+    {
+        var owner = Guid.NewGuid();
+        var vehicle = await fixture.Vehicle(owner);
+        await using var garage = fixture.Garage();
+        var cars = new GarageService(garage, clock);
+        async Task<RefuelingView> Add(int day, long ml, long? km)
+        {
+            await using var db = fixture.Open();
+            var fuel = new RefuelingService(db, cars, clock, fixture.Protection);
+            var input = new RefuelingInput(Guid.NewGuid(), new(2026, 12, day), "Benzin", ml, ml * 5,
+                Odometer: km, Tank: km == null ? "partial" : "full");
+            var saved = await fuel.SaveAsync(owner, vehicle, new(input), default);
+            Assert.True(saved.Created);
+            return saved.Saved!;
+        }
+
+        async Task Mark(RefuelingView fill, bool missing, long version = 1)
+        {
+            await using var db = fixture.Open();
+            var changes = new PaymentChangeService(db, cars, clock, fixture.Protection);
+            var edit = new PaymentEdit(version, Refueling: fill.Input with { MissingBefore = missing });
+            var result = await changes.EditAsync(owner, vehicle, fill.Id, new(Guid.NewGuid(), edit), default);
+            Assert.True(result.Applied);
+        }
+
+        async Task Check(string? tenths, string used, string km, bool gap, bool firstOnly = false)
+        {
+            await using var db = fixture.Open();
+            var reader = new TransactionHistoryReader(db, cars, clock);
+            var selection = firstOnly
+                ? new HistorySelection("range", From: "2026-12-02", To: "2026-12-16")
+                : new HistorySelection();
+            var snapshot = await reader.ReadReportAsync(owner, vehicle, selection, default);
+            Assert.Equal(firstOnly ? 3 : 4, snapshot!.Items.Count);
+            var report = VehicleReport.Create(vehicle, selection, snapshot);
+            Assert.Equal(firstOnly ? "325000" : "375000", report.RunningCents);
+            Assert.Equal(report.RunningCents, report.Categories["fuel"]);
+            Assert.Equal(firstOnly ? "65000" : "75000", report.PurchasedMilliliters);
+            Assert.Equal(tenths, report.Consumption.Tenths);
+            Assert.Equal(used, report.Consumption.Milliliters);
+            Assert.Equal(km, report.Consumption.Kilometers);
+            if (gap) Assert.Equal("missing", Assert.Single(report.Consumption.Excluded));
+            else Assert.Empty(report.Consumption.Excluded);
+        }
+
+        await Add(2, 30000, 48000);
+        var partial = await Add(8, 10000, null);
+        var shared = await Add(16, 25000, 48500);
+        var last = await Add(20, 10000, 48600);
+        await Check("75", "45000", "600", false);
+        await Mark(last, true);
+        await Check("70", "35000", "500", true);
+        await Mark(last, false, 2);
+        await Check("75", "45000", "600", false);
+        await Mark(shared, true);
+        await Check("100", "10000", "100", true);
+        await Mark(shared, false, 2);
+        await Mark(partial, true);
+        await Check(null, "0", "0", true, firstOnly: true);
+        await Mark(partial, false, 2);
+        await Check("70", "35000", "500", false, firstOnly: true);
+    }
+
+    [Fact]
+    public async Task ChangingOnlyMissingBeforeRequiresFreshDuplicateApproval()
+    {
+        var owner = Guid.NewGuid();
+        var vehicle = await fixture.Vehicle(owner);
+        await using var garage = fixture.Garage();
+        var cars = new GarageService(garage, clock);
+        await using var db = fixture.Open();
+        var fuel = new RefuelingService(db, cars, clock, fixture.Protection);
+        var original = new RefuelingInput(Guid.NewGuid(), new(2026, 12, 10), "Benzin",
+            25000, 125000, "İzmir", Tank: "full", MissingBefore: false);
+        var first = (await fuel.SaveAsync(owner, vehicle, new(original), default)).Saved!;
+        var other = original with { DraftId = Guid.NewGuid() };
+        var preview = (await fuel.PreviewAsync(owner, vehicle, other, default)).Preview!;
+        Assert.Equal(first.Id, preview.Previous!.Id);
+        Assert.NotNull(preview.ConfirmationToken);
+        var marked = other with { MissingBefore = true };
+        var rejected = await fuel.SaveAsync(owner, vehicle,
+            new(marked, first.Id, preview.ConfirmationToken), default);
+        Assert.Equal("duplicate_changed", rejected.Error);
+        Assert.Null(rejected.Saved);
+        Assert.Single(await db.Payments.Where(p => p.VehicleId == vehicle).ToListAsync());
+        var fresh = rejected.Preview!.ConfirmationToken;
+        Assert.NotNull(fresh);
+        var accepted = await fuel.SaveAsync(owner, vehicle, new(marked, first.Id, fresh), default);
+        Assert.True(accepted.Created);
+        Assert.True(accepted.Saved!.Input.MissingBefore);
+
+        var changes = new PaymentChangeService(db, cars, clock, fixture.Protection);
+        var edit = new PaymentEdit(first.Version, Refueling: original);
+        var check = await changes.PreviewAsync(owner, vehicle, first.Id, edit, default);
+        var token = check.Preview!.ConfirmationToken;
+        Assert.NotNull(token);
+        var updated = edit with { Refueling = original with { MissingBefore = true } };
+        var stale = await changes.EditAsync(owner, vehicle, first.Id,
+            new(Guid.NewGuid(), updated, accepted.Saved.Id, token), default);
+        Assert.Equal("duplicate_changed", stale.Error);
+        Assert.False(stale.Applied);
+        db.ChangeTracker.Clear();
+        var unchanged = await db.Payments.Include(p => p.Refueling).SingleAsync(p => p.Id == first.Id);
+        Assert.Equal(1, unchanged.Version);
+        Assert.False(unchanged.Refueling!.MissingBefore);
+    }
+
+    [Fact]
     public async Task MissingBeforeFill()
     {
         await using var source = fixture.Open();
