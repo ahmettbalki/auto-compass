@@ -105,3 +105,9 @@ Kararsız testi atlama veya başarıya kadar tekrarlama. R-03 düzeltmesini art 
 Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'FullyQualifiedName~History|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~OnlyOwnerCanReadPurchase'` komutuyla tarihleri, tutarları, modül sınırlarını, PostgreSQL sırasını ve HTTPS yetkisini sına. Docker Linux gerekir.
 
 Mobil dizininde `flutter test test/history_api_test.dart test/history_controller_test.dart test/history_flow_test.dart test/history_accessibility_test.dart` ile ağ sözleşmesini, filtre yarışını, ayrıntıdan dönüşü ve iki boyutta erişilebilirliği doğrula. Bağımsız QA her kriter için kasıtlı hata deneyini geçici kopyada yapar. Telefon ve tablet galerisine ilk hata, sonuçsuz filtre, kayıtsız araç, yenileme hatası, erişim reddi ve oturum sonunu da ekler.
+
+## Araç karnesi
+
+Depo kökünde `dotnet test backend/AutoCompass.slnx --disable-build-servers --filter 'FullyQualifiedName~VehicleReport|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~HistoryAccessTests'` çalıştır. PostgreSQL 18 testleri önceki şemayı, aynı gün sırasını, eşzamanlı silmeyi ve dönem sınırlarını kapsar. HTTPS testleri hesap, araç ve iki oturum arasında güncellemeyi sınar.
+
+mobile içinde `flutter test test/missing_refueling_test.dart test/vehicle_report_api_test.dart test/vehicle_report_controller_test.dart test/vehicle_report_flow_test.dart test/vehicle_report_accessibility_test.dart` çalıştır. Bağımsız QA için iki boyutta giriş, ay ve aralık, kategoriye geçiş ve dönüş, eksik dolum, dışlanan aralıklar, erişim kaybı, boş sonuç ve hata ekranlarını karşılaştır. Her kriterde geçici kopyada kasıtlı hatayı sınayıp tam profil kanıtını kullan.

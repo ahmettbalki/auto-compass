@@ -62,3 +62,13 @@ Hesap sınırı aşılamaz. Sonraki işlemler alış kaydını değiştirmez. Ta
 <!-- Sensitive areas: every gate stays the human's -->
 
 Kimlik doğrulama ve yetkilendirme, kişisel veriler ve belgeler, finansal hesaplamalar, cihazlar arası eşitleme. İlgili spec içinde Sensitive area: alanını doldur. Lite dahil netleştirme ve tüm kapılarda insan karar verir. Yalnız belge düzeltmeleri dışında her tur yeniden incelenir. QA her kriter için kasıtlı bir bozulmanın testi kırdığını gösterir.
+
+## Araç karnesi
+
+Garajda seçilen aracın karnesi içinde bulunulan ayla açılır. BR-6 dönem sınırları işlem geçmişiyle aynıdır. Alınan litre, yakıt ödemeleri ve kategori toplamları yalnızca seçilen tarihlerden gelir. Kategoriye dokununca aynı araç ve dönemle işlem geçmişi açılır. Dönüşte karne yenilenir.
+
+BR-7 için dolumları tarih ve ilk kayıt sırasıyla izle. İki kilometreli tam depo arasında, ilk dolumu dışarıda tutup ara dolumları ve son dolumu say. Kısmi dolumun kilometresi gerekmiyor. Yalnızca kapanış günü seçilen dönemdeki geçerli aralıkları kullan. Örneğin 30 Kasım başlangıcından sonra 1 Aralıkta 10 L ve 4 Aralıkta 25 L ile 500 km gidilirse, yalnız 4 Aralık seçildiğinde alınan 25 L, hesapta kullanılan 35 L ve tüketim 7,0 L/100 km olur.
+
+“Önceki kayıttan beri kaydetmediğim dolum var” işareti kendisine ulaşan aralığı dışlar. Durumu bilinmeyen depo, kilometresi eksik tam depo, farklı yakıt türleri veya artmayan kilometre de aralığı geçersiz kılar. Geçersiz aralığın sonundaki kilometreli tam depo bir sonraki aralığı başlatabilir. Ödeme ve alınan litre değişmez. Geçersizliğin nedenini göster. Geçerli aralık yoksa “Sonraki tam depoda hesaplanacak” yaz.
+
+Geçerli litre toplamının 100 katını geçerli mesafe toplamına böl. Yalnızca nihai sonucu tek ondalığa, tam yarımda yukarı yuvarla. 400 km için 25 L sonucu 6,3 L/100 km olur.

@@ -58,3 +58,9 @@ Yeni istekte sürümü ve düzenlemede alanları, sayaç komşularını ve benze
 ## Deliberately out of scope
 
 v1 hesap, çoklu araç, eşitleme, alış, üç giriş yöntemi, karne, tüketim ve aylık tahmin bildirimini kapsar. Bakım, sigorta ve muayene hatırlatmaları ile dışa aktarım v2, aile paylaşımı v3 kapsamındadır. Banka bağlantısı, otomatik araç verisi, servis randevusu, ödeme ve ticari filo yönetimi kapsam dışıdır.
+
+## Araç karnesi okuması
+
+Reports, ITransactionHistoryReader.ReadReportAsync ile seçilen dönemin ödeme satırlarını ve dönem sonuna kadarki dolumları alır. Transactions, Garage üzerinden sahipliği doğrular. İki okuma aynı RepeatableRead işlemini paylaşır. Geçmiş satırları en yeni önce, tüketim girdileri tarih ve ilk kayıt sırasına göre en eski önce döner. Salt geçmiş çağrısı ek dolum sorgusu yapmaz.
+
+VehicleReport, HistoryReport ile aynı dönem ve kuruş toplamını kullanır. FuelConsumption, mililitreleri ve kilometreleri tam sayılarla toplar. Mililitre bölü kilometre, L/100 km değerinin onda birlik birim sayısını verir. Bir kez yuvarlanan sonuç, pay ve payda birlikte gönderilir. Flutter yanıtın araç, dönem ve toplamlarını doğrular. Karne ayrı ödeme kopyası tutmaz.
