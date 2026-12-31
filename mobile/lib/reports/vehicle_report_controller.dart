@@ -35,6 +35,15 @@ class VehicleReportController extends ChangeNotifier {
     filter = const HistoryFilter();
   }
 
+  void invalidatePayments() {
+    if (ended) return;
+    _serial++;
+    busy = false;
+    result = null;
+    error = null;
+    notifyListeners();
+  }
+
   void deny() {
     if (ended) return;
     _clear();

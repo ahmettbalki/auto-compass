@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'garage_controller_test.dart';
 import 'history_fakes.dart';
 import 'history_flow_test.dart' show tapHistory;
+import 'payment_change_fakes.dart';
 import 'vehicle_report_fakes.dart';
 
 Future<void> showReport(
@@ -15,6 +16,7 @@ Future<void> showReport(
   ReportFake api, {
   bool open = true,
   HistoryFake? history,
+  GarageChanges? changes,
 }) async {
   final account = await signedInGarageAccount();
   addTearDown(account.dispose);
@@ -41,6 +43,7 @@ Future<void> showReport(
                 api: garage,
                 selection: GarageMemorySelection(),
                 reportApi: api,
+                changeApi: changes,
                 historyApi:
                     history ??
                     (HistoryFake()
@@ -62,6 +65,43 @@ Future<void> showReport(
 }
 
 void main() {
+  testWidgets(
+    'deletion invalidates report before pending and failed return refresh',
+    (t) async {
+      final api = ReportFake();
+      final changes = GarageChanges();
+      await showReport(t, api, history: changes.history, changes: changes);
+      Future<void> tap(String text) => tapHistory(t, text);
+      expect(find.text('5.650,00 TL'), findsOneWidget);
+      await tap('Yakıt');
+      await tap('16.12.2026 • Yakıt');
+      await tap('Sil');
+      await tap('Ödemeyi kalıcı olarak sil');
+      expect(find.text('Ödeme silindi.'), findsOneWidget);
+      api.delay = Completer<void>();
+      api.failure = 'network';
+      await tap('Karneye dön');
+      void noStaleValues() {
+        expect(find.text('5.650,00 TL'), findsNothing);
+        expect(find.textContaining('65,000 L'), findsNothing);
+        expect(find.textContaining('7,0 L/100 km'), findsNothing);
+      }
+
+      expect(find.text('Karne yükleniyor…'), findsOneWidget);
+      noStaleValues();
+      api.delay!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Karne alınamadı.'), findsOneWidget);
+      noStaleValues();
+      api.failure = null;
+      api.empty = true;
+      await tap('Yeniden dene');
+      expect(find.text('0,00 TL'), findsOneWidget);
+      expect(changes.calls, hasLength(1));
+      expect(api.calls.last.month, '2026-12');
+    },
+  );
+
   testWidgets('report to filtered history and back preserves selected period', (
     t,
   ) async {

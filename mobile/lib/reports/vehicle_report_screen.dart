@@ -72,6 +72,7 @@ class _VehicleReportScreenState extends State<VehicleReportScreen> {
           api: widget.historyApi,
           initial: history,
           onDenied: c.deny,
+          onPaymentsChanged: c.invalidatePayments,
           onBack: () {
             setState(() => history = null);
             unawaited(c.load());

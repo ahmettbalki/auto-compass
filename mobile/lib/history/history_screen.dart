@@ -23,13 +23,14 @@ class HistoryScreen extends StatefulWidget {
     this.api,
     this.initial,
     this.onDenied,
+    this.onPaymentsChanged,
   });
   final String vehicle, name;
   final AccountController account;
   final VoidCallback onBack;
   final HistoryApi? api;
   final HistoryFilter? initial;
-  final VoidCallback? onDenied;
+  final VoidCallback? onDenied, onPaymentsChanged;
   final PaymentChangeApi changes;
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -44,6 +45,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           client: AccountApi.clientFor(widget.account.api),
         ),
     widget.vehicle,
+    onPaymentsChanged: widget.onPaymentsChanged,
   );
   bool editing = false;
   @override
