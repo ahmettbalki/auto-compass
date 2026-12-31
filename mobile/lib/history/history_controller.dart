@@ -8,12 +8,17 @@ import 'history_api.dart';
 import 'history_models.dart';
 
 class HistoryController extends ChangeNotifier {
-  HistoryController(this.account, this.api, this.vehicle)
-    : owner = account.accountId! {
+  HistoryController(
+    this.account,
+    this.api,
+    this.vehicle, {
+    this.onPaymentsChanged,
+  }) : owner = account.accountId! {
     account.addListener(_changed);
   }
   final AccountController account;
   final HistoryApi api;
+  final VoidCallback? onPaymentsChanged;
   final String vehicle, owner;
   HistoryResult? result;
   HistoryFilter filter = const HistoryFilter();
@@ -59,6 +64,7 @@ class HistoryController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    onPaymentsChanged?.call();
     result = null;
     _listError = null;
     notice = outcome.message;

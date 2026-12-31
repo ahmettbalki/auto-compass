@@ -8,5 +8,6 @@ public sealed class Refueling
     public decimal? UnitPrice { get; set; }
     public string? Station { get; set; }
     public required string StationKey { get; set; }
+    public bool MissingBefore { get; set; }
     public required string Tank { get; set; }
 }

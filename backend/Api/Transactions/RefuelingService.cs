@@ -34,7 +34,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         var fuel = payment.Refueling!;
         return new(payment.Id, payment.VehicleId, new(payment.Draft.DraftId, payment.Date,
             fuel.FuelType, (long)(fuel.Liters * 1000), (long)(payment.Amount * 100), fuel.Station,
-            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank), payment.Version);
+            payment.Odometer, (long?)(fuel.UnitPrice * 10000), fuel.Tank, fuel.MissingBefore ? true : null), payment.Version);
     }
 
     public async Task<RefuelingList?> ListAsync(Guid owner, Guid vehicle, CancellationToken ct)
@@ -82,7 +82,7 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
         {
             if (existing.Refueling is null) return new("draft_conflict");
             var previous = View(existing);
-            return previous.VehicleId == vehicle && previous.Input == input
+            return previous.VehicleId == vehicle && previous.Input == (input with { MissingBefore = input.MissingBefore == true ? true : null })
                 ? new(Saved: previous) : new("draft_conflict");
         }
 
@@ -108,7 +108,8 @@ public sealed class RefuelingService(TransactionsDbContext db, IVehiclePurchaseR
             Refueling = new Refueling
             {
                 FuelType = input.FuelType!, Liters = liters, UnitPrice = input.UnitPriceTenThousandths / 10000m,
-                Station = input.Station, StationKey = key, Tank = input.Tank!
+                Station = input.Station, StationKey = key, Tank = input.Tank!,
+                MissingBefore = input.MissingBefore ?? false
             }
         };
         db.Payments.Add(payment);

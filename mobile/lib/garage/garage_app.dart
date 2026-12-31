@@ -9,6 +9,8 @@ import '../expenses/expense_screen.dart';
 import '../refueling/refueling_api.dart';
 import '../refueling/refueling_screen.dart';
 import '../history/history_api.dart';
+import '../reports/vehicle_report_api.dart';
+import '../reports/vehicle_report_screen.dart';
 import '../history/history_screen.dart';
 import '../transactions/payment_change_api.dart';
 import 'garage_api.dart';
@@ -25,12 +27,14 @@ class GarageHost extends StatefulWidget {
     this.refuelingApi,
     this.expenseApi,
     this.historyApi,
+    this.reportApi,
     this.changeApi,
   });
   final AccountController account;
   final GarageApi? api;
   final ExpenseApi? expenseApi;
   final HistoryApi? historyApi;
+  final VehicleReportApi? reportApi;
   final PaymentChangeApi? changeApi;
   final RefuelingApi? refuelingApi;
   final VehicleSelectionStore? selection;
@@ -59,6 +63,7 @@ class _GarageHostState extends State<GarageHost> {
   bool refueling = false;
   bool expenses = false;
   bool history = false;
+  bool report = false;
   bool startFuel = false;
 
   @override
@@ -84,6 +89,18 @@ class _GarageHostState extends State<GarageHost> {
       final selected = garage.vehicles
           .where((item) => item['id'] == garage.selectedId)
           .firstOrNull;
+      if (report && selected != null) {
+        return VehicleReportScreen(
+          key: ValueKey(garage.selectedId),
+          account: widget.account,
+          api: widget.reportApi,
+          historyApi: widget.historyApi,
+          changes: changes,
+          vehicle: selected['id'] as String,
+          name: "${selected['brand']} ${selected['model']}",
+          onBack: () => setState(() => report = false),
+        );
+      }
       if (history && selected != null) {
         return HistoryScreen(
           key: ValueKey(garage.selectedId),
@@ -236,6 +253,13 @@ class _GarageHostState extends State<GarageHost> {
                   ? null
                   : () => setState(() => history = true),
               child: const Text('İşlem geçmişi'),
+            ),
+          if (selected != null)
+            OutlinedButton(
+              onPressed: garage.selecting
+                  ? null
+                  : () => setState(() => report = true),
+              child: const Text('Araç karnesi'),
             ),
         ],
       );

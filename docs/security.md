@@ -31,3 +31,9 @@ Yeni bağımlılığın gerekçesini, lisansını, bakımını ve bilinen açık
 ## Review lens
 
 Her bağımsız inceleme güvenliği kapsar. Hassas alanlarda docs/domain.md içindeki insan onayı ve negatif doğrulama kuralları geçerlidir.
+
+## Araç karnesi erişimi
+
+Karne isteğinde hesap oturumdan alınır. Araç kimliği, dönem ve kategori sınırları sunucuda doğrulanır. Kimlik doğrulanamadığında 401, yabancı veya bulunamayan araç için ayrıntısız 404 döner. Yanıt yalnızca özetleri taşır. Önceki aya ait dolum geçmişi ve istasyon bilgileri istemciye aktarılmaz.
+
+HTTPS isteği yönlendirme izlemez. Oturum değişikliği ve ret, önceki karneyi ve filtreleri temizler. Gecikmiş başarı eski seçimi geri getiremez. Aynı seçimde geçici bağlantı hatası olursa son başarı yalnızca bellekte ve uyarıyla gösterilir.

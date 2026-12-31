@@ -50,6 +50,7 @@ public sealed class TransactionsDbContext(DbContextOptions<TransactionsDbContext
             entity.Property(x => x.UnitPrice).HasPrecision(12, 4);
             entity.Property(x => x.FuelType).HasMaxLength(40);
             entity.Property(x => x.Station).HasMaxLength(120);
+            entity.Property(x => x.MissingBefore).HasDefaultValue(false);
             entity.Property(x => x.Tank).HasMaxLength(7);
         });
     }

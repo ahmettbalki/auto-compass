@@ -114,3 +114,9 @@ Oturumla HTTPS üzerinden `GET /api/v1/transactions/vehicles/{vehicle}/history` 
 - `period=lifetime&category=maintenance` alıştan bugüne bakım ödemelerini seçer.
 
 Kategori için `all`, `fuel` veya mevcut sekiz gider kodundan biri geçerlidir. Geçersiz seçim 400, geçersiz oturum 401, bulunamayan veya yabancı araç 404 döndürür. Yanıtın `selection` alanı uygulanan filtreleri, `hasPayments` aracın filtre öncesi kayıt durumunu gösterir. Satırlarda `amountCents` tamsayıdır. `runningCents`, yalnız alıştan bugüne dönen `purchaseCents` ve `totalCents` onluk kuruş dizgeleridir. Mobilde BigInt ile okunur.
+
+## Araç karnesi ve eksik dolum
+
+API güncellemesinden önce TransactionsDbContext için MissingRefueling geçişini hedef ortamın geçiş süreciyle uygula. Eski dolumların MissingBefore alanı yanlış başlar. Dolum girişinde `missingBefore` mantıksal değerdir. Alan gönderilmezse yeni kayıtta işaret yoktur, düzenlemede önceki işaret korunur. İşareti kaldırmak için açıkça false gönder. İşaretsiz yanıt bu alanı atlayabilir.
+
+Oturumla `GET /api/v1/transactions/vehicles/{vehicle}/report` çağrılır. History ile aynı dönem parametreleri geçerlidir. Kategori yalnız all olabilir. Yanıtta categories kategori başına kuruş, purchasedMilliliters dönem içinde alınan yakıttır. consumption içinde milliliters ve kilometers geçerli aralıkların toplamları, tenths tüketimin onda birlik sayısıdır. Sayılar onluk dizgedir. Sonuç yoksa tenths boştur. excluded içinde missing, tank, odometer, fuel ve distance nedenleri bulunabilir.
