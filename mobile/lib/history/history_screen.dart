@@ -21,11 +21,15 @@ class HistoryScreen extends StatefulWidget {
     required this.onBack,
     required this.changes,
     this.api,
+    this.initial,
+    this.onDenied,
   });
   final String vehicle, name;
   final AccountController account;
   final VoidCallback onBack;
   final HistoryApi? api;
+  final HistoryFilter? initial;
+  final VoidCallback? onDenied;
   final PaymentChangeApi changes;
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -45,7 +49,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(c.load());
+    unawaited(c.load(widget.initial));
   }
 
   @override
@@ -156,8 +160,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ],
           if (row == null)
             TextButton(
-              onPressed: widget.onBack,
-              child: const Text('Garaja dön'),
+              onPressed: c.ended
+                  ? widget.onDenied ?? widget.onBack
+                  : widget.onBack,
+              child: Text(
+                widget.initial == null ? 'Garaja dön' : 'Karneye dön',
+              ),
             ),
         ],
       );

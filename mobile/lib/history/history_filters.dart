@@ -29,12 +29,14 @@ class HistoryFilters extends StatefulWidget {
   const HistoryFilters({
     super.key,
     required this.initial,
+    this.showCategory = true,
     required this.today,
     required this.purchase,
     required this.onEdit,
     required this.onApply,
   });
   final HistoryFilter initial;
+  final bool showCategory;
   final String today, purchase;
   final VoidCallback onEdit;
   final ValueChanged<HistoryFilter> onApply;
@@ -133,7 +135,8 @@ class _HistoryFiltersState extends State<HistoryFilters> {
         if (period == 'month')
           pick('Ay seçimi', month, options, (v) => month = v),
         if (period == 'range') ...[date(true), date(false)],
-        pick('Kategori', category, historyCategories, (v) => category = v),
+        if (widget.showCategory)
+          pick('Kategori', category, historyCategories, (v) => category = v),
         const SizedBox(height: 12),
         FilledButton(
           onPressed: () {
