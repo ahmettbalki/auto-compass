@@ -25,24 +25,23 @@ public sealed record FuelConsumption(string Milliliters, string Kilometers, stri
                 if (fill.Tank == "unknown") reasons.Add("tank");
             }
             if (fill.Tank != "full") continue;
-            if (fill.Odometer is null)
+            // Every full fill closes the interval, even when one endpoint has no reading.
+            if (fill.Date >= start)
             {
-                if (opening != null) reasons.Add("odometer");
-                if (fill.Date >= start) excluded.Add("odometer");
-                continue;
-            }
-            if (opening != null && fill.Date >= start)
-            {
-                var km = fill.Odometer.Value - opening.Odometer!.Value;
-                if (km <= 0) reasons.Add("distance");
-                if (reasons.Count == 0)
+                if (opening != null)
                 {
-                    volume += pending;
-                    distance += km;
+                    var km = fill.Odometer - opening.Odometer;
+                    if (km is null) reasons.Add("odometer");
+                    else if (km <= 0) reasons.Add("distance");
+                    if (km > 0 && reasons.Count == 0)
+                    {
+                        volume += pending;
+                        distance += km.Value;
+                    }
+                    else excluded.UnionWith(reasons);
                 }
-                else excluded.UnionWith(reasons);
+                else if (fill.Odometer is null) excluded.Add("odometer");
             }
-            // A closing fill can open the next interval even when its predecessor was missed.
             opening = fill;
             pending = 0;
             reasons.Clear();

@@ -44,6 +44,32 @@ public sealed class VehicleReportRulesTests
     }
 
     [Fact]
+    public void MissingReadingClosesReasonsInTheirOwnPeriod()
+    {
+        var november = new DateOnly(2026, 11, 30);
+        HistoryItem[] fills =
+        [
+            Fill(48000, 30000) with { Date = november.AddDays(-2) },
+            Fill(null, 10000, "partial", missing: true) with { Date = november.AddDays(-1) },
+            Fill(null, 25000) with { Date = november },
+            Fill(48500, 35000),
+            Fill(48600, 10000) with { Date = Day.AddDays(1) }
+        ];
+        var first = FuelConsumption.Calculate(fills, november.AddDays(-2), november);
+        Assert.Null(first.Tenths);
+        Assert.Contains("missing", first.Excluded);
+        Assert.Contains("odometer", first.Excluded);
+        var next = FuelConsumption.Calculate(fills, Day, Day);
+        Assert.Null(next.Tenths);
+        Assert.Equal("odometer", Assert.Single(next.Excluded));
+        var resumed = FuelConsumption.Calculate(fills, Day.AddDays(1), Day.AddDays(1));
+        Assert.Empty(resumed.Excluded);
+        Assert.Equal("100", resumed.Tenths);
+        Assert.Equal("10000", resumed.Milliliters);
+        Assert.Equal("100", resumed.Kilometers);
+    }
+
+    [Fact]
     public void InvalidIntervalsRestart()
     {
         var a = Fill(48000, 30000);
